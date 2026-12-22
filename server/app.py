@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from ..adapters.chatbot import chatbot_from_config
 from ..adapters.storage import Fingerprints, Ledger
 from ..adapters.telephony import telephony_from_config
+from .watchdog import Watchdog
 from ..lanes.folder_watch_lane import FolderWatchLane
 from ..lanes.phone_bridge import PhoneBridgeLane
 from ..lanes.github_lane import GitHubLane
@@ -97,6 +98,11 @@ class FactoryApp:
             self.phone_bridge = None
         self._events = set()
         self._lock = threading.Lock()
+        self.watchdog = Watchdog(base)
+        self.watchdog.recover(
+            stale_lock_dirs=(os.path.join(base, "locks"),)
+        )
+        self.watchdog.beat("factory started")
 
     @staticmethod
     def _header(headers, name):
@@ -148,6 +154,7 @@ class FactoryApp:
 
     def drain_once(self):
         """Worker loop body: pop one job, run it, publish only if rules pass."""
+        self.watchdog.beat()
         job = self.queue.pop()
         if job is None:
             return None
