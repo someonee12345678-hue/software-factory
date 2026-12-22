@@ -1,0 +1,11 @@
+{"at": "2026-12-21T16:27:31Z", "detail": "entered the gate", "job": "demo-a", "state": "queued"}
+{"at": "2026-12-21T16:27:31Z", "detail": "PLAN: 1) read the request 2) write the module 3) prove with checks 4) polish and", "job": "demo-a", "state": "planned"}
+{"at": "2026-12-21T16:27:31Z", "detail": "attempt 1", "job": "demo-a", "state": "proof-green"}
+{"at": "2026-12-21T16:27:31Z", "detail": "policy green", "job": "demo-a", "state": "gate-auto_approve"}
+{"at": "2026-12-21T16:27:31Z", "detail": "\\ndef solved():\\n    return 42\\n\n", "job": "demo-a", "state": "packaged"}
+{"at": "2026-12-21T16:27:31Z", "detail": "entered the gate", "job": "demo-the", "state": "queued"}
+{"at": "2026-12-21T16:27:31Z", "detail": "PLAN: 1) read the request 2) write the module 3) prove with checks 4) polish and", "job": "demo-the", "state": "planned"}
+{"at": "2026-12-21T16:27:31Z", "detail": "fp=45781a98d7baf50d attempt=1", "job": "demo-the", "state": "attempt-failed"}
+{"at": "2026-12-21T16:27:31Z", "detail": "attempt 2", "job": "demo-the", "state": "proof-green"}
+{"at": "2026-12-21T16:27:31Z", "detail": "policy green", "job": "demo-the", "state": "gate-auto_approve"}
+{"at": "2026-12-21T16:27:31Z", "detail": "\\ndef solved():\\n    return 42\\n\n", "job": "demo-the", "state": "packaged"}

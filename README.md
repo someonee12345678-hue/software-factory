@@ -1,0 +1,38 @@
+# Software Factory (MVP)
+
+A small, standalone factory program: every job gets a plan, works in a sandbox, passes proof gates, and only then becomes a packaged artifact. Failing jobs repair themselves through capped, fingerprint-aware retries. The pipeline never waits on a human by default.
+
+## Setup and run (offline mock mode is the DEFAULT)
+    pip install -r requirements.txt
+    pytest
+    python -m factory.demo
+    python -m factory.server        # or: factory-start
+
+Runs with zero external credentials, zero paid accounts, zero human interaction. Stdlib + pytest only.
+
+## Swapping in real adapters (configuration only)
+Edit config.json: chatbot.adapter = "chat_completions" with base_url/model/api_key_env; telephony.adapter = "twilio" with account_sid_env/auth_token_env/from_number. Vendor code lives only in factory/adapters/.
+
+## API examples
+    curl -X POST 127.0.0.1:8085/webhook -H "X-Factory-Signature: test-secret" -H "X-Event-Id: e1" -d "{\"text\": \"build a quote checker\"}"
+    curl 127.0.0.1:8085/queue
+    curl 127.0.0.1:8085/health
+    curl 127.0.0.1:8085/rules       # returns AGENTS.md
+
+## Folder-watcher usage
+Drop JSON job files into data/inbox/. Debounced, deduplicated by content hash, malformed files quarantined.
+
+## Where the rules are enforced in code
+- Publish rule: factory/publish.py (PublishRefused)
+- Policy gates: factory/gates.py (auto-approve/escalate, rollback armed)
+- Fingerprints: factory/adapters/storage.py (consulted before retry)
+- Best-of-N: factory/best_of_n.py (cap 4, first green wins)
+- GitHub lane: factory/github_lane.py (labeled issues in, draft PRs out)
+- Self-audit: factory/self_audit.py (recurring failures -> improvement jobs)
+- Phone lane: factory/adapters/phone_bridge.py (pinned routing, one job per bot)
+
+## Trust boundaries
+Phone: worker lane only, no Docker on unrooted Android, filesystem exchange with the live bridge only. Sandbox: mock mode never executes generated code on the host; host exec is opt-in and resource-limited.
+
+## Install
+bash ~/factory/install_factory.sh — verify, pytest-gate, creates factory-start command. See AGENTS.md for the rules bots must follow.

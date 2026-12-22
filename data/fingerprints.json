@@ -1,0 +1,7 @@
+{
+  "45781a98d7baf50d": {
+    "at": "2026-12-21T16:27:31Z",
+    "error": "static check failed",
+    "fix": "\\ndef solved():\\n    raise RuntimeError('boom')\\n\n"
+  }
+}

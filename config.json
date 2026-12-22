@@ -1,0 +1,69 @@
+{
+  "chatbot": {
+    "adapter": "mock"
+  },
+  "telephony": {
+    "adapter": "mock",
+    "webhook_secret": "test-secret"
+  },
+  "storage": {
+    "ledger": "data/ledger.jsonl",
+    "fingerprints": "data/fingerprints.json"
+  },
+  "watcher": {
+    "inbox": "data/inbox",
+    "processed": "data/processed",
+    "quarantine": "data/quarantine",
+    "debounce_seconds": 0.2
+  },
+  "sandbox": {
+    "allow_host_exec": false,
+    "max_seconds": 59,
+    "max_memory_mb": 256
+  },
+  "pipeline": {
+    "max_retries": 3,
+    "max_seconds": 300,
+    "max_diff_lines": 400,
+    "best_of_n": 1
+  },
+  "gates": {
+    "auto_approve": true,
+    "protected_paths": [
+      "infra/",
+      ".github/",
+      "secrets/"
+    ],
+    "high_risk_paths": [
+      "infra/",
+      "security/"
+    ]
+  },
+  "publish": {
+    "artifacts": "data/artifacts"
+  },
+  "llm": {
+    "base_url": "",
+    "model": "generic",
+    "api_key_env": "FACTORY_LLM_KEY"
+  },
+  "twilio": {
+    "account_sid_env": "TWILIO_SID",
+    "auth_token_env": "TWILIO_TOKEN",
+    "from_number": ""
+  },
+  "github_lane": {
+    "repo": "someonee12345678-hue/deepseek-phone-bridge",
+    "label": "factory-job",
+    "enabled": false
+  },
+  "phone_bridge": {
+    "inbox": "~/bridge-requests",
+    "outbox": "~/bridge-replies",
+    "running": "~/bridge-running"
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8085
+  }
+}
