@@ -12,6 +12,7 @@ hangs.
 import time
 
 from ..adapters.sandbox import Sandbox
+from ..adapters.savings import MeteredChatbot, SavingsMeter
 from .best_of_n import BestOfN
 from .gates import PolicyGate
 
@@ -30,7 +31,8 @@ class Pipeline:
         gate=None,
     ):
         self._config = config
-        self._chatbot = chatbot
+        self._meter = SavingsMeter(ledger)
+        self._chatbot = MeteredChatbot(chatbot, self._meter)
         self._ledger = ledger
         self._fingerprints = fingerprints
         self._gate = gate or PolicyGate(config)
@@ -53,6 +55,7 @@ class Pipeline:
     def run(self, job: dict) -> dict:
         started = time.time()
         self._best_of_n_winner = None
+        self._meter.current_job = job["id"]
         self._ledger.record(
             job["id"],
             "queued",
