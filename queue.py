@@ -32,3 +32,6 @@ class JobQueue:
 
     def depth(self) -> int:
         return len(self._items)
+
+
+from .core.durable_queue import DurableJobQueue as JobQueue

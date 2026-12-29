@@ -60,3 +60,7 @@ class JobQueue:
 
     def depth(self) -> int:
         return len(self._items)
+
+
+# Durable implementation; preserve legacy source for audit.
+from .durable_queue import DurableJobQueue as JobQueue

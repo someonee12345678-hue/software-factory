@@ -36,3 +36,8 @@ Phone: worker lane only, no Docker on unrooted Android, filesystem exchange with
 
 ## Install
 bash ~/factory/install_factory.sh — verify, pytest-gate, creates factory-start command. See AGENTS.md for the rules bots must follow.
+
+## 2026-12-29 recovery candidate
+Use the package entrypoint `python -m factory.server` from the configured working directory with the package importable. Do NOT use the legacy direct `python -m factory.server.app` (old inline main predates the append-only hardened definitions). Do not deploy until the old launcher is retired by an authorized change and real CI/review are green.
+The local queue upgrades its JSON format on the first mutation. Stop the old worker and back up the old JSON securely before migration. Do not downgrade against a migrated file. On restart, GET /recovery lists unacknowledged jobs; they intentionally hold processing. Reconciling an uncertain external outcome requires an operator procedure; do not delete or blindly resend jobs.
+Local packaging is **not release approval**. Run `python -m unittest factory.tests.test_recovery_acceptance`, `python -m factory.quality.gauntlet`, and `python -m factory.quality.http_contract` from the package parent using isolated synthetic data. See quality/AGENT_UI_MATRIX.md.
