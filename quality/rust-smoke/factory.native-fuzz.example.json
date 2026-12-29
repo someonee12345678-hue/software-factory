@@ -1,0 +1,6 @@
+{
+  "steps": [
+    {"name": "Rust unit and boundary checks", "run": ["cargo", "test", "--locked", "--offline"], "network": false, "timeout": 120},
+    {"name": "Native fuzz smoke (requires preprovisioned dependencies)", "run": ["cargo", "fuzz", "run", "bounded_slice", "--", "-max_total_time=20", "-max_len=4096"], "env": {"CARGO_NET_OFFLINE":"true"}, "network": false, "timeout": 300}
+  ]
+}
