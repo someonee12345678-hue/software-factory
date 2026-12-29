@@ -17,6 +17,8 @@ jobs:
         with:
           path: factory
           persist-credentials: false
+      - name: Text reader the OCR test needs
+        run: sudo apt-get install -y --no-install-recommends tesseract-ocr
       - name: Python tests and offline mock demo
         working-directory: factory
         shell: bash
