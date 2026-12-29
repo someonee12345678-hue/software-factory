@@ -1,0 +1,9 @@
+# Protected factory controls; active only when code-owner review is required.
+/.github/ @someonee12345678-hue
+/quality/ @someonee12345678-hue
+/tools/ @someonee12345678-hue
+/infra/ @someonee12345678-hue
+/security/ @someonee12345678-hue
+/secrets/ @someonee12345678-hue
+/AGENTS.md @someonee12345678-hue
+/config.json @someonee12345678-hue
