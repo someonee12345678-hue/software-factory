@@ -315,3 +315,110 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# Append-only hardened import/launcher path. Use python -m factory.server.
+from ..core.durable_queue import ID
+MAX_WEBHOOK_BODY = 65536
+
+class RecoverableFactoryApp(FactoryApp):
+    def webhook(self, headers, body):
+        secret = self._config.get("telephony", {}).get("webhook_secret", "")
+        sig = self._header(headers, "X-Factory-Signature")
+        if not isinstance(secret,str) or not secret or not isinstance(sig,str) or not hmac.compare_digest(sig.encode(),secret.encode()):
+            return 401, {"error":"bad signature"}
+        event_id=self._header(headers,"X-Event-Id")
+        if not isinstance(event_id,str) or not ID.fullmatch(event_id):
+            return 400, {"error":"invalid event id"}
+        try:
+            if not isinstance(body,bytes) or not 0<len(body)<=MAX_WEBHOOK_BODY:
+                raise ValueError("body limit")
+            payload=json.loads(body.decode("utf-8"))
+            if not isinstance(payload,dict) or not isinstance(payload.get("text"),str) or not payload["text"].strip():
+                raise ValueError("invalid text")
+        except (ValueError,UnicodeError):
+            return 400, {"error":"malformed payload"}
+        try:
+            ticket=self.queue.enqueue({"id":event_id,"text":payload["text"],"target":"generic"})
+        except (OSError,ValueError):
+            return 503, {"error":"queue unavailable; do not assume accepted"}
+        if ticket.get("duplicate"):
+            return 409, {"error":"duplicate event"}
+        return 202,ticket
+
+    def drain_once(self):
+        self.watchdog.beat()
+        job=self.queue.claim()
+        if job is None: return None
+        jid=job["id"]
+        try:
+            result=job.get("_factory_result")
+            if result is None: result=self.pipeline.run(job)
+            if result.get("status")!="packaged":
+                self.ledger.record(jid,"candidate-stopped",str(result.get("status")))
+                self.queue.ack(jid,"candidate-stopped")
+                return result
+            try:
+                self.publisher.publish(job,result)
+            except PublishRefused as exc:
+                self.ledger.record(jid,"publish-refused",str(exc))
+                self.queue.ack(jid,"publish-refused")
+                return {**result,"status":"publish-refused"}
+            target=job.get("target","generic")
+            if target in ("deepseek","qwen","qwen4"):
+                text=result.get("artifact",{}).get("code.py","")
+                if not isinstance(text,str) or not text.strip() or not self.phone_bridge or (target=="deepseek" and "legal" in job.get("text","").lower()):
+                    self.ledger.record(jid,"phone-refused","missing bridge/input or restricted target")
+                    self.queue.ack(jid,"phone-refused")
+                    return {**result,"status":"phone-refused"}
+                t=self.phone_bridge.submit({"id":jid,"target":target,"text":text[:4000]})
+                if t.get("queued") is True:
+                    self.ledger.record(jid,"phone-submitted","bot=%s"%t.get("bot"))
+                    self.queue.ack(jid,"phone-submitted")
+                elif t.get("queued") is False and "busy" in str(t.get("reason","")).lower():
+                    self.ledger.record(jid,"phone-retry",str(t.get("reason")))
+                    self.queue.retry(jid,result)
+                    return result
+                else:
+                    # Ambiguous external side effects require reconciliation, not replay.
+                    raise RuntimeError("phone submission not confirmed")
+            else:
+                self.ledger.record(jid,"local-candidate-packaged","not production release")
+                self.queue.ack(jid,"local-candidate-packaged")
+            proposal=self.self_audit.run()
+            if proposal is not None: self.queue.enqueue(proposal)
+            return result
+        except Exception:
+            # Preserve the durable active claim even when logging itself fails.
+            try: self.ledger.record(jid,"uncertain","reconcile active claim before replay")
+            except Exception: pass
+            raise
+
+FactoryApp = RecoverableFactoryApp
+_legacy_handler=make_handler
+
+def make_handler(app):
+    class SafeHandler(_legacy_handler(app)):
+        def setup(self):
+            self.request.settimeout(5)
+            super().setup()
+        def do_POST(self):
+            if self.path!="/webhook":
+                self._reply(404,{"error":"not found"}); return
+            lengths=self.headers.get_all("Content-Length",[])
+            if self.headers.get("Transfer-Encoding") is not None or len(lengths)!=1 or not lengths[0].isascii() or not lengths[0].isdigit() or len(lengths[0])>8:
+                self._reply(400,{"error":"invalid framing"}); return
+            length=int(lengths[0])
+            if not 0<length<=MAX_WEBHOOK_BODY:
+                self._reply(413,{"error":"body limit"}); return
+            try: body=self.rfile.read(length)
+            except (OSError,TimeoutError): return
+            if len(body)!=length:
+                self._reply(400,{"error":"incomplete body"}); return
+            code,payload=app.webhook(self.headers,body)
+            self._reply(code,payload)
+        def do_GET(self):
+            if self.path=="/recovery":
+                try: self._reply(200,app.queue.recovery())
+                except (OSError,ValueError): self._reply(503,{"error":"queue unavailable"})
+            else: super().do_GET()
+    return SafeHandler

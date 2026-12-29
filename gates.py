@@ -75,3 +75,6 @@ class PolicyGate:
             "rolled_back_to": artifact.get("previous"),
             "at": artifact.get("built_at"),
         }
+
+
+from .core.strict_policy import StrictPolicyGate as PolicyGate
