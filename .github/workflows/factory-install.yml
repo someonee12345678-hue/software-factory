@@ -1,0 +1,112 @@
+# Installs one pinned candidate on a fresh GitHub machine, tests it, and keeps it as a release.
+# Manual start only. It never starts, replaces or merges the live Factory.
+name: Factory install (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: Keep the result as a release if every check passes
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: factory-install
+  cancel-in-progress: false
+env:
+  # The commit that holds the v4 manifest. Changing it is a protected-file change.
+  CANDIDATE: 4baac29456735940f720c17a02e1ef1c9724c8dd
+jobs:
+  install:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {path: trusted, persist-credentials: false}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {path: candidate, ref: '${{ env.CANDIDATE }}', persist-credentials: false}
+      - name: Packages, pinned by version and checksum
+        run: |
+          set -euo pipefail
+          mkdir out
+          python3 -m venv run && python3 -m venv checks
+          run/bin/pip download -q --only-binary :all: --require-hashes -r trusted/tools/install/runtime.lock -d out/wheels
+          run/bin/pip install -q --no-index --find-links out/wheels --require-hashes -r trusted/tools/install/runtime.lock
+          checks/bin/pip install -q --only-binary :all: --require-hashes -r trusted/tools/install/checks.lock
+      - name: Known holes and licences
+        run: |
+          set -euo pipefail
+          # The owner's one exception, 29 Dec 2026: Pillow's ImageMath crash has no fix yet.
+          # It holds only while the candidate never uses ImageMath.
+          if grep -rn --include='*.py' ImageMath candidate; then echo "ImageMath is used, so the exception is off"; exit 1; fi
+          checks/bin/pip-audit --disable-pip --require-hashes --ignore-vuln CVE-2026-137940 -r trusted/tools/install/runtime.lock
+          run/bin/python -I trusted/tools/install/install_job.py licences --lock trusted/tools/install/runtime.lock | tee out/licences.json
+      - name: Install
+        run: |
+          set -euo pipefail
+          run/bin/python -I trusted/tools/install/install_job.py stage --checkout candidate --target staged | tee out/stage.json
+          checks/bin/bandit -q -r staged/factory/quality -lll
+      - name: Regression tests and fuzzing, with no network and no keys
+        run: |
+          set -euo pipefail
+          offline() { sudo unshare --net -- sudo -u "$USER" env -i PATH=/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 "$@"; }
+          offline "$PWD/run/bin/python" -I "$PWD/trusted/tools/install/install_job.py" test --target "$PWD/staged" | tee out/tests.json
+          offline "$PWD/run/bin/python" -I "$PWD/trusted/tools/install/install_job.py" fuzz --target "$PWD/staged" --manifest "$PWD/candidate/docs/offline-stage-manifest-v4.json" --seed "$GITHUB_RUN_NUMBER" --rounds 20000 | tee out/fuzz.json
+      - name: Pack
+        id: pack
+        run: |
+          set -euo pipefail
+          run/bin/python -I trusted/tools/install/install_job.py pack --target staged --out out/factory-bundle.zip | tee out/pack.json
+          echo "sha256=$(sha256sum out/factory-bundle.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: install, path: out, retention-days: 3, if-no-files-found: error}
+  gate:
+    # A second, fresh machine that trusts nothing from the first one except the checksum.
+    needs: install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {path: trusted, persist-credentials: false}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {path: candidate, ref: '${{ env.CANDIDATE }}', persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: install, path: out}
+      - name: Reinstall from the kept files alone and test again
+        env:
+          WANT: ${{ needs.install.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          python3 -m venv run
+          run/bin/pip install -q --no-index --find-links out/wheels --require-hashes -r trusted/tools/install/runtime.lock
+          run/bin/python -I trusted/tools/install/install_job.py unpack --bundle out/factory-bundle.zip --sha256 "$WANT" --checkout candidate --target again
+          sudo unshare --net -- sudo -u "$USER" env -i PATH=/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 "$PWD/run/bin/python" -I "$PWD/trusted/tools/install/install_job.py" test --target "$PWD/again"
+  keep:
+    needs: [install, gate]
+    if: inputs.keep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: install, path: out}
+      - name: Keep as a new release, never replacing an older one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WANT: ${{ needs.install.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          echo "$WANT  out/factory-bundle.zip" | sha256sum -c -
+          tar -C out -cf wheels.tar wheels
+          jq -s --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --arg candidate "$CANDIDATE" --arg sha "$WANT" \
+            '{status:"INSTALLED_AND_TESTED_NOT_LIVE",run:$run,candidate:$candidate,bundle_sha256:$sha,steps:.}' \
+            out/stage.json out/licences.json out/tests.json out/fuzz.json out/pack.json > install-receipt.json
+          sha256sum out/factory-bundle.zip wheels.tar install-receipt.json | sed 's# out/# #' > SHA256SUMS
+          gh release create "install-$GITHUB_RUN_NUMBER" --target "$GITHUB_SHA" --prerelease \
+            --title "Tested install $GITHUB_RUN_NUMBER" --notes "Installed and tested. Not live." \
+            out/factory-bundle.zip wheels.tar install-receipt.json SHA256SUMS

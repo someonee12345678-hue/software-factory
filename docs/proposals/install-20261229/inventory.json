@@ -1,0 +1,383 @@
+{
+ "date": "2026-12-29",
+ "meaning": {
+  "PASS": "proven by a run named in evidence",
+  "FAIL": "ran and failed, or refused to start",
+  "BLOCKED": "cannot run yet",
+  "NOT CHECKED": "no evidence"
+ },
+ "github_server": {
+  "installed": [],
+  "operational": [],
+  "releases": 0,
+  "artifacts": 0,
+  "note": "Nothing is installed on GitHub. All 13 workflow runs were refused before a machine started."
+ },
+ "candidate_v4": {
+  "source_commit": "01bc230ceff9dbdf88b29e924df7c2cb4443a02a",
+  "manifest_commit": "4baac29456735940f720c17a02e1ef1c9724c8dd",
+  "manifest_sha256": "012c8c21995cb39b9d6843a3944257a584aa651640873fec9da5fc91806485db",
+  "installed_on_github": "BLOCKED",
+  "live": "NOT CHECKED",
+  "rehearsal": {
+   "where": "Claude's temporary Linux workspace, Ubuntu 24.04, Python 3.12.3; not the owner's server",
+   "status": "PASS",
+   "tests": 148,
+   "skipped": 0,
+   "network": "off during tests",
+   "bundle_sha256": "dda8992feca3f9b41ff4d6e72e7e18dea152da7d7ee6fc5ddf2a7e7fcbb60c27"
+  },
+  "modules": [
+   {
+    "path": "quality/architecture_drift.py",
+    "sha256": "2936d897e5ce888a862e99ee2cec200a79cdf7caf401e78354a16cd2fcb05827",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/dependency_admission.py",
+    "sha256": "2b3b64dda677fa8b598a9641d2bb0d80a2047c6bbb88dda8fb7a21dd19789185",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/document_read_receipts.py",
+    "sha256": "65623d48302832f8f67b07839a80f02126b47d2c29664d506cbf865814a3f1ab",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/formal_protocol_lab.py",
+    "sha256": "6e7498b40b52e8a94c9e09b991535cae71a204e19416559f9dab919fe56e5054",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/independent_release_hook.py",
+    "sha256": "bd4941ca6571a80dd9ff05c8d973bf767c7ddbffa1b007c3d1143aeeb92b4902",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/mcp_tool_snapshot.py",
+    "sha256": "5686128945579986433bd71438c33dcb5551d5ce7b55becfed0144d23a5b5a42",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/native_pdf_smoke.py",
+    "sha256": "528bb0faded73f965536aafcf9f929dfa4dc63d5c2ed21bc30333a4d1df61392",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/photo_backend_contract.py",
+    "sha256": "c19b9b0606f803c4d9155f7f9fca4c595d91a650b4ed25124bec80801ab3d13e",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/photo_workflow.py",
+    "sha256": "e3213af69bd64881a560d50c57a7c60bd67f578448873a6a70fd55667548f9ef",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/portable_build_proof.py",
+    "sha256": "26c360da50adcb847cdaf5defcbf6a3a55309cf7fb9342db1c8dc9ab6e0142c8",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/sqlite_restore_drill.py",
+    "sha256": "897fa302c3d2f0271d0341ef9436670b0f2a539feb3b2361dae26b421c55c806",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/stream_replay.py",
+    "sha256": "7956955c4383f31ad12cfac021967ee462308d4d37b4de07a064c2637f3f1803",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/typed_source_claims.py",
+    "sha256": "6dedabbbbaf14d648c434c099273ac96df7cd709b6873ad9fc431449617c29ad",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/voice_input_smoke.py",
+    "sha256": "2caeca8107026d87cf6caac122c5b96686fc7b281a8d19569bba21acdd7a64dd",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/caption_timeline.py",
+    "sha256": "003258db1cc324013037386803760ef1d3805f056d4d4d435a576b2a7c2a3641",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/video_storyboard.py",
+    "sha256": "a4ed31cd4fe7f65fedb941aba04ff25995d58bea97fb98cebdaa795612e92716",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/tool_policy.py",
+    "sha256": "0b3b008fddd6dfd247dc9261d0ac189bc934ab52f7f01b6a266356d333ce58c8",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/offline_stage.py",
+    "sha256": "1bc4f041f3d1ce7f28f759fc99d0219431c369c646f8a8c438c88242bb8c5e81",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/mcp_sdk_probe.py",
+    "sha256": "271df17f5b047259053f34c88f1dd3167860ee36f4ac16f8ebcfb4bfd1c53a0f",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   },
+   {
+    "path": "quality/evidence_graph.py",
+    "sha256": "a4f3a98fbfbecb40159fe5bc21c80b1bc2108d9b04b3916169b425b44b977f9f",
+    "rehearsal": "PASS",
+    "installed_on_github": "BLOCKED"
+   }
+  ]
+ },
+ "retrieval_eval": {
+  "in_v4": false,
+  "rehearsal": "PASS",
+  "tests": 14,
+  "installed_on_github": "BLOCKED"
+ },
+ "packages": [
+  {
+   "name": "annotated-types",
+   "version": "0.9.0",
+   "licence": "MIT; License :: OSI Approved :: MIT License",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "anyio",
+   "version": "4.16.0",
+   "licence": "MIT",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "attrs",
+   "version": "26.1.0",
+   "licence": "MIT",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "certifi",
+   "version": "2026.11.20",
+   "licence": "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "cffi",
+   "version": "2.1.1",
+   "licence": "MIT-0",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "click",
+   "version": "8.5.1",
+   "licence": "BSD-3-Clause",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "cryptography",
+   "version": "51.0.1",
+   "licence": "Apache-2.0 OR BSD-3-Clause",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "h11",
+   "version": "0.16.0",
+   "licence": "License :: OSI Approved :: MIT License",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "httpcore",
+   "version": "1.0.9",
+   "licence": "BSD-3-Clause; License :: OSI Approved :: BSD License",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "httpx",
+   "version": "0.29.0",
+   "licence": "BSD-3-Clause; License :: OSI Approved :: BSD License",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "httpx-sse",
+   "version": "0.4.3",
+   "licence": "MIT",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "idna",
+   "version": "3.22",
+   "licence": "BSD-3-Clause",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "jsonschema",
+   "version": "4.26.0",
+   "licence": "MIT",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "jsonschema-specifications",
+   "version": "2025.9.1",
+   "licence": "MIT",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "mcp",
+   "version": "1.30.0",
+   "licence": "License :: OSI Approved :: MIT License",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "pillow",
+   "version": "13.0.0",
+   "licence": "MIT-CMU",
+   "known_holes": [
+    "CVE-2026-137940"
+   ],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "pycparser",
+   "version": "3.12",
+   "licence": "BSD-3-Clause",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "pydantic",
+   "version": "2.14.4",
+   "licence": "MIT",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "pydantic-core",
+   "version": "2.50.5",
+   "licence": "MIT",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "pydantic-settings",
+   "version": "2.16.4",
+   "licence": "MIT; License :: OSI Approved :: MIT License",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "pyjwt",
+   "version": "2.15.1",
+   "licence": "MIT",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "python-dotenv",
+   "version": "1.2.5",
+   "licence": "BSD-3-Clause",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "python-multipart",
+   "version": "0.0.37",
+   "licence": "Apache-2.0; License :: OSI Approved :: Apache Software License",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "referencing",
+   "version": "0.37.0",
+   "licence": "MIT",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "rpds-py",
+   "version": "2026.12.2",
+   "licence": "MIT",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "sse-starlette",
+   "version": "5.0.0",
+   "licence": "BSD-3-Clause",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "starlette",
+   "version": "1.11.2",
+   "licence": "BSD-3-Clause",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "typing-extensions",
+   "version": "4.16.0",
+   "licence": "PSF-2.0",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "typing-inspection",
+   "version": "0.4.5",
+   "licence": "MIT",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  },
+  {
+   "name": "uvicorn",
+   "version": "0.58.0",
+   "licence": "BSD-3-Clause",
+   "known_holes": [],
+   "installed_on_github": "BLOCKED"
+  }
+ ],
+ "evaluated_not_installed": [
+  "graph-of-thoughts",
+  "langgraph",
+  "gpt-researcher",
+  "memgraph",
+  "graphiti",
+  "sigstore",
+  "in-toto witness",
+  "immudb"
+ ]
+}
