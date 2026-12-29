@@ -1,0 +1,151 @@
+{
+  "status": "PASS",
+  "rows": [
+    {
+      "scenario": "safe",
+      "solver_version": "4.13.3.0",
+      "result": "unsat",
+      "expected": "unsat"
+    },
+    {
+      "scenario": "reachable_release",
+      "solver_version": "4.13.3.0",
+      "result": "sat",
+      "expected": "sat",
+      "witness": [
+        "record-proof",
+        "review-proof",
+        "review-proof",
+        "review-proof",
+        "record-proof",
+        "idle",
+        "review-proof"
+      ]
+    },
+    {
+      "scenario": "status_only",
+      "solver_version": "4.13.3.0",
+      "result": "sat",
+      "expected": "sat",
+      "witness": [
+        "stop",
+        "idle",
+        "idle",
+        "record-proof",
+        "idle",
+        "idle",
+        "idle"
+      ]
+    },
+    {
+      "scenario": "ignore_revision",
+      "solver_version": "4.13.3.0",
+      "result": "unsat",
+      "expected": "unsat"
+    },
+    {
+      "scenario": "ignore_artifact",
+      "solver_version": "4.13.3.0",
+      "result": "unsat",
+      "expected": "unsat"
+    },
+    {
+      "scenario": "ignore_review",
+      "solver_version": "4.13.3.0",
+      "result": "unsat",
+      "expected": "unsat"
+    },
+    {
+      "scenario": "ignore_freshness",
+      "solver_version": "4.13.3.0",
+      "result": "sat",
+      "expected": "sat",
+      "witness": [
+        "record-proof",
+        "review-proof",
+        "idle",
+        "review-proof",
+        "idle",
+        "idle",
+        "idle"
+      ]
+    },
+    {
+      "scenario": "ignore_review_epoch",
+      "solver_version": "4.13.3.0",
+      "result": "sat",
+      "expected": "sat",
+      "witness": [
+        "change-artifact",
+        "idle",
+        "idle",
+        "change-artifact",
+        "record-proof",
+        "review-proof",
+        "record-proof"
+      ]
+    },
+    {
+      "scenario": "ignore_stop",
+      "solver_version": "4.13.3.0",
+      "result": "sat",
+      "expected": "sat",
+      "witness": [
+        "record-proof",
+        "review-proof",
+        "resume",
+        "record-proof",
+        "stop",
+        "review-proof",
+        "idle"
+      ]
+    },
+    {
+      "scenario": "ignore_revision_and_review",
+      "solver_version": "4.13.3.0",
+      "result": "sat",
+      "expected": "sat",
+      "witness": [
+        "idle",
+        "change-artifact",
+        "record-proof",
+        "record-proof",
+        "idle",
+        "review-proof",
+        "change-source"
+      ]
+    },
+    {
+      "scenario": "ignore_artifact_and_review",
+      "solver_version": "4.13.3.0",
+      "result": "sat",
+      "expected": "sat",
+      "witness": [
+        "resume",
+        "idle",
+        "record-proof",
+        "record-proof",
+        "review-proof",
+        "idle",
+        "change-artifact"
+      ]
+    },
+    {
+      "scenario": "ignore_review_and_review_epoch",
+      "solver_version": "4.13.3.0",
+      "result": "sat",
+      "expected": "sat",
+      "witness": [
+        "change-source",
+        "idle",
+        "idle",
+        "change-artifact",
+        "change-artifact",
+        "idle",
+        "record-proof"
+      ]
+    }
+  ],
+  "scope": "7-step abstract model, not production proof",
+  "release_authorized": false
+}
