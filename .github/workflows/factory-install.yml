@@ -36,6 +36,12 @@ jobs:
           run/bin/pip download -q --only-binary :all: --require-hashes -r trusted/tools/install/runtime.lock -d out/wheels
           run/bin/pip install -q --no-index --find-links out/wheels --require-hashes -r trusted/tools/install/runtime.lock
           checks/bin/pip install -q --only-binary :all: --require-hashes -r trusted/tools/install/checks.lock
+      - name: FFmpeg, which three tests need
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ffmpeg
+          dpkg-query -W -f '{"step":"system","status":"PASS","package":"${Package}","version":"${Version}"}\n' ffmpeg | tee out/system.json
       - name: Known holes and licences
         run: |
           set -euo pipefail
@@ -75,6 +81,11 @@ jobs:
         with: {path: candidate, ref: '${{ env.CANDIDATE }}', persist-credentials: false}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: {name: install, path: out}
+      - name: FFmpeg, which three tests need
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ffmpeg
       - name: Reinstall from the kept files alone and test again
         env:
           WANT: ${{ needs.install.outputs.sha256 }}
@@ -105,7 +116,7 @@ jobs:
           tar -C out -cf wheels.tar wheels
           jq -s --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --arg candidate "$CANDIDATE" --arg sha "$WANT" \
             '{status:"INSTALLED_AND_TESTED_NOT_LIVE",run:$run,candidate:$candidate,bundle_sha256:$sha,steps:.}' \
-            out/stage.json out/licences.json out/tests.json out/fuzz.json out/pack.json > install-receipt.json
+            out/system.json out/stage.json out/licences.json out/tests.json out/fuzz.json out/pack.json > install-receipt.json
           sha256sum out/factory-bundle.zip wheels.tar install-receipt.json | sed 's# out/# #' > SHA256SUMS
           gh release create "install-$GITHUB_RUN_NUMBER" --target "$GITHUB_SHA" --prerelease \
             --title "Tested install $GITHUB_RUN_NUMBER" --notes "Installed and tested. Not live." \
