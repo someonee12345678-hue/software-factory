@@ -2,17 +2,16 @@
 
 import json
 import os
+import shutil
 import tempfile
 import unittest
 
 from factory.adapters.ocr_intake import (
+    TESSERACT,
     OcrIntake,
     classify,
     trim_text,
 )
-
-
-TESSERACT = "/data/data/com.termux/files/usr/bin/tesseract"
 
 
 class _FakeRunner:
@@ -96,7 +95,9 @@ class OcrIntakeTests(unittest.TestCase):
         self.assertLessEqual(len(out), 2000)
 
     def test_real_tesseract_binary_exists(self):
-        self.assertTrue(os.access(TESSERACT, os.X_OK))
+        # The same lookup run_tesseract uses: the set path first, then the system's own.
+        found = TESSERACT if os.path.exists(TESSERACT) else shutil.which("tesseract")
+        self.assertTrue(found and os.access(found, os.X_OK), "tesseract is not installed")
 
 
 if __name__ == "__main__":

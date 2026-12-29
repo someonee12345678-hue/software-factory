@@ -1,0 +1,43 @@
+name: Factory release checks
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [main]
+  push:
+    branches: [main]
+  merge_group:
+permissions:
+  contents: read
+jobs:
+  factory-release-ci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: factory
+          persist-credentials: false
+      - name: Text reader the OCR test needs
+        run: sudo apt-get install -y --no-install-recommends tesseract-ocr
+      - name: Python tests and offline mock demo
+        working-directory: factory
+        shell: bash
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/factory-venv"
+          PY="$RUNNER_TEMP/factory-venv/bin/python"
+          "$PY" -m pip install --disable-pip-version-check pytest==8.3.5
+          (cd .. && "$PY" -m pytest -q factory/tests --junitxml="$RUNNER_TEMP/factory-results.xml")
+          "$PY" -m factory.demo --reset
+          "$PY" quality/ci_receipt.py "$RUNNER_TEMP/factory-results.xml" data/ledger.jsonl
+      - name: Rust compiler smoke (not production Rust or native fuzzing)
+        working-directory: factory
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc --version
+          cargo --version
+          cargo test --locked --offline --manifest-path quality/rust-smoke/Cargo.toml
