@@ -1,0 +1,470 @@
+{
+  "baseline": {
+    "bytes": 253902,
+    "cyclic": [],
+    "edges": [
+      [
+        "factory.adapters.folder_watch_lane",
+        "factory.adapters.watcher"
+      ],
+      [
+        "factory.core.atomic_publish",
+        "factory.core.durable_queue"
+      ],
+      [
+        "factory.core.atomic_publish",
+        "factory.quality.candidate_preflight"
+      ],
+      [
+        "factory.core.gates",
+        "factory.core.strict_policy"
+      ],
+      [
+        "factory.core.pipeline",
+        "factory.adapters.sandbox"
+      ],
+      [
+        "factory.core.pipeline",
+        "factory.adapters.savings"
+      ],
+      [
+        "factory.core.pipeline",
+        "factory.core.best_of_n"
+      ],
+      [
+        "factory.core.pipeline",
+        "factory.core.gates"
+      ],
+      [
+        "factory.core.publish",
+        "factory.core.atomic_publish"
+      ],
+      [
+        "factory.core.queue",
+        "factory.core.durable_queue"
+      ],
+      [
+        "factory.demo",
+        "factory.adapters.chatbot"
+      ],
+      [
+        "factory.demo",
+        "factory.adapters.storage"
+      ],
+      [
+        "factory.demo",
+        "factory.pipeline"
+      ],
+      [
+        "factory.demo",
+        "factory.queue"
+      ],
+      [
+        "factory.gates",
+        "factory.core.strict_policy"
+      ],
+      [
+        "factory.lanes.durable_intake",
+        "factory.core.durable_queue"
+      ],
+      [
+        "factory.lanes.folder_watch_lane",
+        "factory.adapters.ocr_intake"
+      ],
+      [
+        "factory.lanes.folder_watch_lane",
+        "factory.adapters.watcher"
+      ],
+      [
+        "factory.lanes.folder_watch_lane",
+        "factory.lanes.durable_intake"
+      ],
+      [
+        "factory.lanes.phone_handoff_candidate",
+        "factory.core.durable_queue"
+      ],
+      [
+        "factory.pipeline",
+        "factory.adapters.sandbox"
+      ],
+      [
+        "factory.pipeline",
+        "factory.best_of_n"
+      ],
+      [
+        "factory.pipeline",
+        "factory.gates"
+      ],
+      [
+        "factory.publish",
+        "factory.core.atomic_publish"
+      ],
+      [
+        "factory.quality.branch_guard",
+        "factory.quality.pr_gate"
+      ],
+      [
+        "factory.quality.browser_contract",
+        "factory.core.queue"
+      ],
+      [
+        "factory.quality.browser_contract",
+        "factory.server.app"
+      ],
+      [
+        "factory.quality.context_recovery",
+        "factory.core.durable_queue"
+      ],
+      [
+        "factory.quality.context_recovery",
+        "factory.quality.acceptance"
+      ],
+      [
+        "factory.quality.gauntlet",
+        "factory.core.gates"
+      ],
+      [
+        "factory.quality.gauntlet",
+        "factory.core.publish"
+      ],
+      [
+        "factory.quality.gauntlet",
+        "factory.core.quality_lab"
+      ],
+      [
+        "factory.quality.gauntlet",
+        "factory.core.queue"
+      ],
+      [
+        "factory.quality.gauntlet",
+        "factory.quality.candidate_preflight"
+      ],
+      [
+        "factory.quality.gauntlet",
+        "factory.quality.ci_receipt"
+      ],
+      [
+        "factory.quality.gauntlet",
+        "factory.quality.pr_gate"
+      ],
+      [
+        "factory.quality.gauntlet",
+        "factory.server.app"
+      ],
+      [
+        "factory.quality.http_contract",
+        "factory.core.queue"
+      ],
+      [
+        "factory.quality.http_contract",
+        "factory.server.app"
+      ],
+      [
+        "factory.quality.mcp_tool_snapshot",
+        "factory.quality.stream_replay"
+      ],
+      [
+        "factory.queue",
+        "factory.core.durable_queue"
+      ],
+      [
+        "factory.server#shadowed",
+        "factory.adapters.chatbot"
+      ],
+      [
+        "factory.server#shadowed",
+        "factory.adapters.folder_watch_lane"
+      ],
+      [
+        "factory.server#shadowed",
+        "factory.adapters.phone_bridge"
+      ],
+      [
+        "factory.server#shadowed",
+        "factory.adapters.storage"
+      ],
+      [
+        "factory.server#shadowed",
+        "factory.adapters.telephony"
+      ],
+      [
+        "factory.server#shadowed",
+        "factory.github_lane"
+      ],
+      [
+        "factory.server#shadowed",
+        "factory.pipeline"
+      ],
+      [
+        "factory.server#shadowed",
+        "factory.publish"
+      ],
+      [
+        "factory.server#shadowed",
+        "factory.queue"
+      ],
+      [
+        "factory.server#shadowed",
+        "factory.self_audit"
+      ],
+      [
+        "factory.server.__main__",
+        "factory.server.app"
+      ],
+      [
+        "factory.server.app",
+        "factory.adapters.chatbot"
+      ],
+      [
+        "factory.server.app",
+        "factory.adapters.storage"
+      ],
+      [
+        "factory.server.app",
+        "factory.adapters.telephony"
+      ],
+      [
+        "factory.server.app",
+        "factory.core.durable_queue"
+      ],
+      [
+        "factory.server.app",
+        "factory.core.pipeline"
+      ],
+      [
+        "factory.server.app",
+        "factory.core.publish"
+      ],
+      [
+        "factory.server.app",
+        "factory.core.queue"
+      ],
+      [
+        "factory.server.app",
+        "factory.core.self_audit"
+      ],
+      [
+        "factory.server.app",
+        "factory.lanes.folder_watch_lane"
+      ],
+      [
+        "factory.server.app",
+        "factory.lanes.github_lane"
+      ],
+      [
+        "factory.server.app",
+        "factory.lanes.phone_bridge"
+      ],
+      [
+        "factory.server.app",
+        "factory.server.watchdog"
+      ]
+    ],
+    "external": [
+      [
+        "factory.quality.browser_contract",
+        "playwright"
+      ]
+    ],
+    "files": {
+      "factory/__init__.py": "50d059eb8d62b88bfb9277409b4ca1e145a0cb949e8dc777102061531790a36a",
+      "factory/adapters/__init__.py": "2b5fa696e5d6bf98d05eaeb71c8b190462aecf960aed4d8203abaea5b6ec7c1a",
+      "factory/adapters/chatbot.py": "be5d17553584bf3e12f5ef9b229237a079ecc4a6e471f0575e0fbe360d74b259",
+      "factory/adapters/drive_lane.py": "46cbd9d63ba99eb33e1629b75a7a5cdf804b2f31d9950f1553ebbaf44634324d",
+      "factory/adapters/folder_watch_lane.py": "a37ad3b07725d75601441a465b2fae44d190c0fe61147b402b26a64d5fd02b0a",
+      "factory/adapters/ocr_intake.py": "2b817876af41067a49520d7fb836e631af7ee0ba2ab315dcc01c1d9f2dbf89c7",
+      "factory/adapters/phone_bridge.py": "add7e251d4df347ff05357414aa4db3b9453f76910edd8d1745c6e59fc9cdf51",
+      "factory/adapters/sandbox.py": "b99b3a6a57a3e2a367504104f98181580a3aadb8fdbe14878e6745481e77600a",
+      "factory/adapters/savings.py": "cf297f8230d69a3fd4de9b728b7aa4afee219de819a240b0f47f92eb31b2c069",
+      "factory/adapters/storage.py": "12c87bbada8245243fbf6bd88ceace82df0193fc3100cac37ea7197c57f6118a",
+      "factory/adapters/telephony.py": "38b9a9093bcd5833fdb66295fb74f2ed4dbd8b353b5ade6001468212baae7c00",
+      "factory/adapters/watcher.py": "b1829aafaeba849a5ceb8f6a984e54f0225dd47b1e1faca4908533ac14a805b3",
+      "factory/best_of_n.py": "7cca66a5e2dbfe58a835641eacb726e8dd9d90022e4a1a8443b58168f064f927",
+      "factory/core/__init__.py": "f9d1bc85a16d6c1262e928405c78d1ece656062ce5e972267aef11f6f51e30ee",
+      "factory/core/atomic_publish.py": "bda88037996e77e49975331bb96cd3ff70da9d87a81d2683209d556282d3b53d",
+      "factory/core/best_of_n.py": "7cca66a5e2dbfe58a835641eacb726e8dd9d90022e4a1a8443b58168f064f927",
+      "factory/core/durable_queue.py": "d00ab682a5e163a25194c92209d8988a4e8a3bef5bf769410906d9a3d2b51485",
+      "factory/core/gates.py": "f466639ffb04fc04c23bfdb9dff711dffce760963964861e28afbaff7674a673",
+      "factory/core/pipeline.py": "88e7bdcfbf712e82bea0ee4afed55750bae98e331121063e81d4f7a1582f389a",
+      "factory/core/publish.py": "dcd5ea274df06522f0d5402d5a3319e76431f699c6aef8021a2c74a86c1c7dde",
+      "factory/core/quality_lab.py": "4d2729fc684c2f08a71520701b47f49bfdae843b3a411d53d62561355b2ce232",
+      "factory/core/queue.py": "d6e3ed1bf344e35095c3541eb3bdaade4941f1aa8ca59c0cc37d08b0de9454ec",
+      "factory/core/self_audit.py": "b86e3a537a4cd8b7c99562055024760bf6101947d30af93878a568d6389d7b18",
+      "factory/core/strict_policy.py": "ad313acb4e170359d2ccd852f5bdd30110886dfb32b5967f2a2a6fedcf4de09b",
+      "factory/demo.py": "9e1be872a5b31e1f87129f928da132f2a94ce5b9937765558d7c0139f2c51d32",
+      "factory/gates.py": "6cd949c5248d25c997f2f34f504862e540d8c93e3f21b183dba8ed0ad7c19edd",
+      "factory/github_lane.py": "4d45275b1a3043681d61b21559ab4d77e58108f219c4feafcffc63f561a3eca0",
+      "factory/lanes/__init__.py": "a982da454ba2b5522dc7c22cd9708497e71aa90a413c3fac5e1f3c92004e1da7",
+      "factory/lanes/browser_lane.py": "7695c20aa86b593c4c8bc5a84de3600b521da98b16c47291e6392bb2e6a2ce45",
+      "factory/lanes/durable_intake.py": "a31ee724c8e237e34a4cfd22dfee44c0be44e7f042950f41bad423b4ed6d17a8",
+      "factory/lanes/folder_watch_lane.py": "105e439b497b6fafcfefda7501910cd8cfa38b1a938525cdf080f2118282cfec",
+      "factory/lanes/github_lane.py": "4d45275b1a3043681d61b21559ab4d77e58108f219c4feafcffc63f561a3eca0",
+      "factory/lanes/phone_bridge.py": "add7e251d4df347ff05357414aa4db3b9453f76910edd8d1745c6e59fc9cdf51",
+      "factory/lanes/phone_handoff_candidate.py": "c439e06a476b5c30b1dcd0afa3816b2991aa032bca83b1853b4ceefb221eefe0",
+      "factory/lanes/verify_lane.py": "188738294679c606d8ccad2fc098220c1f5c184a695979e94290e3abf1506e77",
+      "factory/patch_check.py": "296cda1caa289b88286c88140c67d55e52b0ec5a52c87595061e54f2341b76fc",
+      "factory/pipeline.py": "69e89c906bc4ea24e1397a2d8db59e70198199976194db6240a0faa083739004",
+      "factory/publish.py": "6090cbd2e20097e4a30643cb773d15e96521dc857ff05c38d8af6a97da3dd0b5",
+      "factory/quality/acceptance.py": "f254e519c56d79447951ae9a9759e97f2a2fb2e8c2af2bb5a5fa1aca5955fb8a",
+      "factory/quality/architecture_drift.py": "2936d897e5ce888a862e99ee2cec200a79cdf7caf401e78354a16cd2fcb05827",
+      "factory/quality/branch_guard.py": "aace6bbe0d46177ac637011bbd87df5204b839558acc674d1463934dc8ff9640",
+      "factory/quality/browser_contract.py": "3366b994ec986d3eab5b528f664586fbedbc4e64ad79f015dee78b1dff2a2981",
+      "factory/quality/candidate_preflight.py": "71c111ba38f95b8e2c087f0d4b5e01ee90c6e055010ef09e0b15f61eb41551ba",
+      "factory/quality/ci_receipt.py": "7b2f55642eb9861057cace1ec48d05648853b02381fdabca0ddc25eed6c03538",
+      "factory/quality/context_benchmark.py": "017c3d08230ef1865a016ceefe81e9a1c04ba5e70c55ecc53fb4451fca4bfc9c",
+      "factory/quality/context_recovery.py": "8fc30e4a25588f7d7d5f3a1b9f16b0796755a943ebfe7dfe46f7d107a35f8736",
+      "factory/quality/dependency_admission.py": "2b3b64dda677fa8b598a9641d2bb0d80a2047c6bbb88dda8fb7a21dd19789185",
+      "factory/quality/document_read_receipts.py": "65623d48302832f8f67b07839a80f02126b47d2c29664d506cbf865814a3f1ab",
+      "factory/quality/formal_protocol_lab.py": "6e7498b40b52e8a94c9e09b991535cae71a204e19416559f9dab919fe56e5054",
+      "factory/quality/gauntlet.py": "85072b711d7126a1c88505a91b5e14a728b6ebd294424ccb4d93d3437d874ebd",
+      "factory/quality/http_contract.py": "8650cebf6353005c78b08beacea743cd826d3d97cc4ea76f59cf5f6794b60a4c",
+      "factory/quality/independent_release_hook.py": "bd4941ca6571a80dd9ff05c8d973bf767c7ddbffa1b007c3d1143aeeb92b4902",
+      "factory/quality/mcp_tool_snapshot.py": "5686128945579986433bd71438c33dcb5551d5ce7b55becfed0144d23a5b5a42",
+      "factory/quality/native_pdf_smoke.py": "528bb0faded73f965536aafcf9f929dfa4dc63d5c2ed21bc30333a4d1df61392",
+      "factory/quality/ocr_host_smoke.py": "1073bb5904fe92156418d432427122f0453bb60f5634252afac97b5dbf1e8239",
+      "factory/quality/portable_build_proof.py": "26c360da50adcb847cdaf5defcbf6a3a55309cf7fb9342db1c8dc9ab6e0142c8",
+      "factory/quality/pr_gate.py": "d24d6befa69c94bd5778c39d623c1c5bc0ea3fbcabee81fe740d0a5a5e179976",
+      "factory/quality/release_diagnostics.py": "6f97b9e7a1882501dfa9bc15eaa8687bd03676cdf254a64b5e1242df5ec92254",
+      "factory/quality/sqlite_restore_drill.py": "897fa302c3d2f0271d0341ef9436670b0f2a539feb3b2361dae26b421c55c806",
+      "factory/quality/stream_replay.py": "7956955c4383f31ad12cfac021967ee462308d4d37b4de07a064c2637f3f1803",
+      "factory/quality/typed_source_claims.py": "6dedabbbbaf14d648c434c099273ac96df7cd709b6873ad9fc431449617c29ad",
+      "factory/quality/voice_input_smoke.py": "2caeca8107026d87cf6caac122c5b96686fc7b281a8d19569bba21acdd7a64dd",
+      "factory/queue.py": "2068d37c2c5830ff88683eb2a2bc55ccde110cab66a3575a06f0cbedb532f2af",
+      "factory/self_audit.py": "f0889b5759f24a78f25c2c4763cc2f083370f1657624435340012c64d8c24009",
+      "factory/server.py": "f08a5e04a38bcd43b2c69c03d05b842bb9b66015db8d9cf88a082534a01af4b2",
+      "factory/server/__init__.py": "375b4a8ba07edeeba74cf9b411144a029ab2f696d661f9c4fdd09e689cc0a875",
+      "factory/server/__main__.py": "906b6f1f7ea86748f121470b689dda83b1bb0cfa59cfd2960e3de7aaeef7e17c",
+      "factory/server/app.py": "1e6aa6101667815364668ef61c82b9d3b9a0cba93150304361e59a40f96721bf",
+      "factory/server/watchdog.py": "cd1eec4a7b6d80b310ced09021f8417b8090717a182ffbc0f464e3444eb3ae77",
+      "factory/split.py": "0d87244fb8d55e1ab00a27404126d0aafaa21edc1d584bf2299f7bac031b5ad7"
+    },
+    "review": [
+      [
+        "factory.server#shadowed",
+        "shadowed-module:factory/server.py"
+      ]
+    ],
+    "schema": 1
+  },
+  "classification": "LOCAL BUILDER OBSERVATION / NOT APPROVED POLICY",
+  "results": {
+    "budget_too_small": {
+      "gaps": {
+        "budget_exceeded": true,
+        "missing_files": [],
+        "new_cyclic": [],
+        "new_edges": [],
+        "new_external": [],
+        "new_files": [],
+        "new_review": []
+      },
+      "status": "BLOCK"
+    },
+    "dynamic_import": {
+      "gaps": {
+        "budget_exceeded": false,
+        "missing_files": [],
+        "new_cyclic": [],
+        "new_edges": [],
+        "new_external": [],
+        "new_files": [],
+        "new_review": [
+          [
+            "factory.core.pipeline",
+            "dynamic-import-capability:importlib"
+          ]
+        ]
+      },
+      "status": "BLOCK"
+    },
+    "external_dependency": {
+      "gaps": {
+        "budget_exceeded": false,
+        "missing_files": [],
+        "new_cyclic": [],
+        "new_edges": [],
+        "new_external": [
+          [
+            "factory.core.pipeline",
+            "unexpected_package"
+          ]
+        ],
+        "new_files": [],
+        "new_review": []
+      },
+      "status": "BLOCK"
+    },
+    "missing_source": {
+      "gaps": {
+        "budget_exceeded": false,
+        "missing_files": [
+          "factory/core/pipeline.py"
+        ],
+        "new_cyclic": [],
+        "new_edges": [],
+        "new_external": [],
+        "new_files": [],
+        "new_review": [
+          [
+            "factory.server.app",
+            "unresolved:factory.core.pipeline"
+          ]
+        ]
+      },
+      "status": "BLOCK"
+    },
+    "new_internal_edge": {
+      "gaps": {
+        "budget_exceeded": false,
+        "missing_files": [],
+        "new_cyclic": [
+          [
+            "factory.core.pipeline",
+            "factory.server.app"
+          ],
+          [
+            "factory.server.app",
+            "factory.core.pipeline"
+          ]
+        ],
+        "new_edges": [
+          [
+            "factory.core.pipeline",
+            "factory.server.app"
+          ]
+        ],
+        "new_external": [],
+        "new_files": [],
+        "new_review": []
+      },
+      "status": "BLOCK"
+    },
+    "new_source": {
+      "gaps": {
+        "budget_exceeded": false,
+        "missing_files": [],
+        "new_cyclic": [],
+        "new_edges": [],
+        "new_external": [],
+        "new_files": [
+          "factory/core/unknown.py"
+        ],
+        "new_review": []
+      },
+      "status": "BLOCK"
+    },
+    "unchanged": {
+      "gaps": {
+        "budget_exceeded": false,
+        "missing_files": [],
+        "new_cyclic": [],
+        "new_edges": [],
+        "new_external": [],
+        "new_files": [],
+        "new_review": []
+      },
+      "status": "NO STATIC DRIFT"
+    }
+  },
+  "runtime_source_count": 70
+}
