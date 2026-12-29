@@ -48,3 +48,7 @@ class FolderWatchLane:
             )
             taken += 1
         return taken
+
+
+# Durable single-gate implementation; legacy source retained for review.
+from .durable_intake import DurableFolderLane as FolderWatchLane
