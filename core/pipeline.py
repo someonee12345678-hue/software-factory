@@ -53,6 +53,11 @@ class Pipeline:
         self._best_of_n_winner = None
 
     def run(self, job: dict) -> dict:
+        # This MVP produces Python artifacts only. Never certify another language
+        # by passing it through the Python mock checker.
+        if job.get("language", "python") != "python" or job.get("quality_profile") not in (None, "python-mock"):
+            self._ledger.record(job["id"], "failed", "requested quality profile is not connected")
+            return {"id": job["id"], "status": "failed", "reason": "quality profile NOT CHECKED", "clean": True}
         started = time.time()
         self._best_of_n_winner = None
         self._meter.current_job = job["id"]
@@ -167,9 +172,10 @@ class Pipeline:
         proof = {
             "ok": True,
             "checks": checks,
+            "scope": "mock-static" if not self._config.get("sandbox", {}).get("allow_host_exec", False) else "resource-limited-host",
             "review": {
-                "reviewer": "second-company-model",
-                "verdict": "pass",
+                "reviewer": None,
+                "verdict": "NOT CHECKED",
                 "kept": True,
             },
         }

@@ -1,0 +1,5 @@
+{
+  "steps": [
+    {"name":"Rust toolchain smoke","run":["cargo","test","--locked","--offline"],"timeout":120,"network":false}
+  ]
+}

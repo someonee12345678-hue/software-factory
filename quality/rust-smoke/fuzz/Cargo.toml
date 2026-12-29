@@ -1,0 +1,22 @@
+[package]
+name = "factory-rust-smoke-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+factory-rust-smoke = { path = ".." }
+
+[[bin]]
+name = "bounded_slice"
+path = "fuzz_targets/bounded_slice.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]
