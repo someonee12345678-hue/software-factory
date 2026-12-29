@@ -36,4 +36,4 @@ The owner said yes on 29 Dec 2026 to `.github/workflows/factory-install.yml`, `.
 - **Pillow 13.0.0** is the newest version and has one known hole with no fix: CVE-2026-137940, a crash in ImageMath. Nothing in the candidate uses ImageMath. The owner allowed this one hole. The workflow stops if the candidate ever uses ImageMath, and any other hole still stops it.
 - mcp moved from 1.29.0 to 1.30.0, because 1.29.0 has five known holes that 1.30.0 fixes. All 148 tests pass with 1.30.0.
 - `retrieval_eval` (14 tests) is newer than manifest v4, so this installs without it.
-- `main` can't be locked on a free private repository, so a red pull request can still be merged (#6).
+- The repository is public since 29 Dec 2026, so `main` can now be locked. Until it is, a red pull request can still be merged (#6).
