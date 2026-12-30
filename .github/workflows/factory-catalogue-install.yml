@@ -1,0 +1,80 @@
+# Protected workflow proposal: manually run on main by the owner only.
+# Each lane is a separate fresh VM. No live activation or shared package changes.
+name: Factory catalogue install (manual)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: factory-install
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        copy: [first, repeat]
+        tool: [pipdeptree, reporters-db, fountain-py]
+    env:
+      TOOL: ${{ matrix.tool }}
+      COPY: ${{ matrix.copy }}
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PIP_NO_INPUT: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {path: trusted, persist-credentials: false}
+      - name: Select exact previously reviewed wheels; no arbitrary command input
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -m 700 out out/wheels
+          case "$TOOL" in
+            pipdeptree)
+              printf '%s\n' 'pipdeptree==2.34.0 --hash=sha256:4f5b77c07871103f6cf3c402093263609cbfd4e2ce3402bc8b9a7e984b2c6265' 'packaging==26.0 --hash=sha256:b36f1fef9334a5588b4166f8bcd26a14e521f2b55e6b9de3aaa80d3ff7a37529' > out/runtime.lock ;;
+            reporters-db)
+              printf '%s\n' 'reporters-db==3.2.70 --hash=sha256:1cfd01bb8b7ba3ae392e2de8eadc0110cc69a1a5a08d41c7e4f01e576e8c39d5' > out/runtime.lock ;;
+            fountain-py)
+              printf '%s\n' 'fountain-py==0.3.0 --hash=sha256:85c3777eb7c6adffa4d3b2c54918aed30d860b4d1170a04da9052d1bdabff5be' > out/runtime.lock ;;
+            *) exit 64 ;;
+          esac
+          python3 -m venv run
+          python3 -m venv checks
+          # No target package is executed in a network-enabled process.
+          run/bin/python -I -m pip --isolated download --only-binary :all: --require-hashes -r out/runtime.lock -d out/wheels
+          checks/bin/python -I -m pip --isolated install --only-binary :all: --require-hashes -r trusted/tools/install/checks.lock
+          checks/bin/pip-audit --disable-pip --require-hashes -r out/runtime.lock --format json --output out/audit.json
+          # Package manager state outside isolated venvs must stay unchanged.
+          python3 -I -m pip list --format=json > out/host-before.json
+      - name: Offline installation and package-specific smoke checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/catalogue-home"
+          offline() { sudo unshare --net -- sudo -u "$USER" env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/catalogue-home" LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 "$@"; }
+          offline "$PWD/run/bin/python" -I -m pip --isolated install --no-index --only-binary :all: --find-links "$PWD/out/wheels" --require-hashes -r "$PWD/out/runtime.lock"
+          offline "$PWD/run/bin/python" -I -m pip check | tee out/pip-check.txt
+          offline "$PWD/run/bin/python" -I -m pip list --format=json > out/packages.json
+          case "$TOOL" in
+            pipdeptree)
+              offline "$PWD/run/bin/python" -I -m pipdeptree --warn fail --json > out/probe.json
+              python3 -I -c 'import json; x={p["package"]["key"]:p for p in json.load(open("out/probe.json"))}; assert x["pipdeptree"]["package"]["installed_version"] == "2.34.0"; assert any(d["key"] == "packaging" and d["installed_version"] == "26.0" for d in x["pipdeptree"]["dependencies"])' ;;
+            reporters-db)
+              offline "$PWD/run/bin/python" -I -c 'import json,importlib.metadata as m; from reporters_db import REPORTERS, EDITIONS; assert m.version("reporters-db")=="3.2.70"; assert len(REPORTERS)>100 and "U.S." in EDITIONS; print(json.dumps({"reporters":len(REPORTERS),"editions":len(EDITIONS),"scope":"reporter metadata only"}))' > out/probe.json ;;
+            fountain-py)
+              offline "$PWD/run/bin/python" -I -c 'import json,importlib.metadata as m; from fountain import FountainParser; from fountain.renderer import FountainRenderer; assert m.version("fountain-py")=="0.3.0"; p=FountainParser(); d=p.parse("Title: Synthetic\n\nINT. ROOM - DAY\n\nA door opens.\n\nADA\nHello.\n"); assert d.metadata["title"]=="Synthetic" and d.get_characters()==["ADA"]; r=p.parse(FountainRenderer().render(d)); assert r.get_characters()==d.get_characters() and len(r.elements)==len(d.elements); print(json.dumps({"synthetic_roundtrip":"PASS"}))' > out/probe.json ;;
+            *) exit 64 ;;
+          esac
+          python3 -I -m pip list --format=json > out/host-after.json
+          cmp out/host-before.json out/host-after.json
+          (cd out && sha256sum runtime.lock wheels/*.whl audit.json packages.json probe.json pip-check.txt host-before.json host-after.json > SHA256SUMS)
+          python3 -I -c 'import json,os,platform; print(json.dumps({"status":"STAGED_SMOKE_PASS_NOT_LIVE","tool":os.environ["TOOL"],"copy":os.environ["COPY"],"run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"commit":os.environ["GITHUB_SHA"],"python":platform.python_version(),"platform":platform.platform()}))' > out/receipt.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: catalogue-${{ matrix.tool }}-${{ matrix.copy }}-${{ github.run_attempt }}
+          path: out
+          retention-days: 30
+          if-no-files-found: error
