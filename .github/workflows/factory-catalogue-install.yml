@@ -3,6 +3,13 @@
 name: Factory catalogue install (manual)
 on:
   workflow_dispatch:
+    inputs:
+      batch:
+        description: Reviewed catalogue batch
+        required: true
+        type: choice
+        default: next
+        options: [original, next]
 permissions:
   contents: read
 concurrency:
@@ -18,7 +25,7 @@ jobs:
       max-parallel: 2
       matrix:
         copy: [first, repeat]
-        tool: [pipdeptree, reporters-db, fountain-py]
+        tool: ${{ fromJSON(inputs.batch == 'original' && '["pipdeptree","reporters-db","fountain-py"]' || inputs.batch == 'next' && '["uv","tenacity","sqlite-vec"]' || '[]') }}
     env:
       TOOL: ${{ matrix.tool }}
       COPY: ${{ matrix.copy }}
@@ -39,6 +46,12 @@ jobs:
               printf '%s\n' 'reporters-db==3.2.70 --hash=sha256:1cfd01bb8b7ba3ae392e2de8eadc0110cc69a1a5a08d41c7e4f01e576e8c39d5' > out/runtime.lock ;;
             fountain-py)
               printf '%s\n' 'fountain-py==0.3.0 --hash=sha256:85c3777eb7c6adffa4d3b2c54918aed30d860b4d1170a04da9052d1bdabff5be' > out/runtime.lock ;;
+            uv)
+              printf '%s\n' 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > out/runtime.lock ;;
+            tenacity)
+              printf '%s\n' 'tenacity==9.2.1 --hash=sha256:9e56f17539296baab7beabb08b92f6ee3d7be92d8be72d763360677c2ad6580e' > out/runtime.lock ;;
+            sqlite-vec)
+              printf '%s\n' 'sqlite-vec==0.1.9 --hash=sha256:1515727990b49e79bcaf75fdee2ffc7d461f8b66905013231251f1c8938e7786' > out/runtime.lock ;;
             *) exit 64 ;;
           esac
           python3 -m venv run
@@ -54,7 +67,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -m 700 "$RUNNER_TEMP/catalogue-home"
-          offline() { sudo unshare --net -- sudo -u "$USER" env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/catalogue-home" LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 "$@"; }
+          offline() { sudo unshare --net -- sudo -u "$USER" env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/catalogue-home" LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 /usr/bin/setpriv --no-new-privs "$@"; }
+          offline "$PWD/run/bin/python" -I -c 'import socket; from pathlib import Path; assert {name for _,name in socket.if_nameindex()} == {"lo"}; assert "NoNewPrivs:\t1" in Path("/proc/self/status").read_text()' 
           offline "$PWD/run/bin/python" -I -m pip --isolated install --no-index --only-binary :all: --find-links "$PWD/out/wheels" --require-hashes -r "$PWD/out/runtime.lock"
           offline "$PWD/run/bin/python" -I -m pip check | tee out/pip-check.txt
           offline "$PWD/run/bin/python" -I -m pip list --format=json > out/packages.json
@@ -66,6 +80,63 @@ jobs:
               offline "$PWD/run/bin/python" -I -c 'import json,importlib.metadata as m; from reporters_db import REPORTERS, EDITIONS; assert m.version("reporters-db")=="3.2.70"; assert len(REPORTERS)>100 and "U.S." in EDITIONS; print(json.dumps({"reporters":len(REPORTERS),"editions":len(EDITIONS),"scope":"reporter metadata only"}))' > out/probe.json ;;
             fountain-py)
               offline "$PWD/run/bin/python" -I -c 'import json,importlib.metadata as m; from fountain import FountainParser; from fountain.renderer import FountainRenderer; assert m.version("fountain-py")=="0.3.0"; p=FountainParser(); d=p.parse("Title: Synthetic\n\nINT. ROOM - DAY\n\nA door opens.\n\nADA\nHello.\n"); assert d.metadata["title"]=="Synthetic" and d.get_characters()==["ADA"]; r=p.parse(FountainRenderer().render(d)); assert r.get_characters()==d.get_characters() and len(r.elements)==len(d.elements); print(json.dumps({"synthetic_roundtrip":"PASS"}))' > out/probe.json ;;
+            uv)
+              offline "$PWD/run/bin/uv" --version | grep -E '^uv 0\.13\.15([[:space:]]|$)'
+              offline "$PWD/run/bin/uv" --offline --no-python-downloads venv --python "$PWD/run/bin/python" "$PWD/uv-child"
+              offline "$PWD/run/bin/uv" --offline --no-python-downloads pip install --python "$PWD/uv-child/bin/python" --no-index --find-links "$PWD/out/wheels" --require-hashes -r "$PWD/out/runtime.lock"
+              offline "$PWD/uv-child/bin/uv" --version | grep -E '^uv 0\.13\.15([[:space:]]|$)'
+              if offline "$PWD/run/bin/uv" --offline --no-python-downloads pip install --python "$PWD/uv-child/bin/python" --no-index --find-links "$PWD/out/wheels" 'factory-nonexistent-control==0.0.0'; then exit 65; fi
+              printf '%s\n' '{"isolated_venv":"PASS","missing_package_rejected":"PASS"}' > out/probe.json ;;
+            tenacity)
+              offline "$PWD/run/bin/python" -I - <<'PY' > out/probe.json
+          import json
+          from importlib.metadata import version
+          from tenacity import Retrying, stop_after_attempt, wait_none, retry_if_exception_type
+          assert version("tenacity") == "9.2.1"
+          def run(kind, fail_count):
+              calls = []
+              def call():
+                  calls.append(1)
+                  if len(calls) <= fail_count:
+                      raise kind("synthetic")
+                  return "ok"
+              retry = Retrying(stop=stop_after_attempt(3), wait=wait_none(), retry=retry_if_exception_type(OSError), reraise=True)
+              try:
+                  result = retry(call)
+              except (OSError, ValueError) as e:
+                  result = type(e).__name__
+              return result, len(calls)
+          assert run(OSError, 2) == ("ok", 3)
+          assert run(OSError, 4) == ("OSError", 3)
+          assert run(ValueError, 4) == ("ValueError", 1)
+          print(json.dumps({"transient_recovery":"PASS","retry_cap":"PASS","permanent_error":"PASS"}))
+          PY
+              ;;
+            sqlite-vec)
+              offline "$PWD/run/bin/python" -I - <<'PY' > out/probe.json
+          import json, sqlite3, sqlite_vec
+          from importlib.metadata import version
+          assert version("sqlite-vec") == "0.1.9"
+          db = sqlite3.connect(":memory:")
+          db.enable_load_extension(True)
+          try:
+              sqlite_vec.load(db)
+          finally:
+              db.enable_load_extension(False)
+          db.execute("CREATE TABLE samples (id TEXT PRIMARY KEY, v BLOB)")
+          db.executemany("INSERT INTO samples VALUES (?,?)", [(i,sqlite_vec.serialize_float32(v)) for i,v in [("far",[4,4]),("near",[1,2]),("mid",[2,2])]])
+          rows = db.execute("SELECT id, vec_distance_L2(v,?) AS d FROM samples ORDER BY d", (sqlite_vec.serialize_float32([1,2]),)).fetchall()
+          assert [x[0] for x in rows] == ["near","mid","far"] and rows[0][1] == 0
+          try:
+              db.execute("SELECT load_extension(?)", ("not_a_real_extension",)).fetchone()
+          except sqlite3.OperationalError as e:
+              assert "not authorized" in str(e).lower(), str(e)
+          else:
+              raise AssertionError("extension loading was not disabled")
+          db.close()
+          print(json.dumps({"vector_order":"PASS","extension_disabled":"PASS"}))
+          PY
+              ;;
             *) exit 64 ;;
           esac
           python3 -I -m pip list --format=json > out/host-after.json
@@ -78,3 +149,10 @@ jobs:
           path: out
           retention-days: 30
           if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: catalogue-failed-${{ matrix.tool }}-${{ matrix.copy }}-${{ github.run_attempt }}
+          path: out
+          retention-days: 30
+          if-no-files-found: warn
