@@ -1,0 +1,243 @@
+# Auto-stage only. Existing manual installer remains unchanged.
+name: Factory automatic catalogue staging
+on:
+  push:
+    branches: [main]
+    paths: ['catalogue/admissions/**']
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      admission:
+        description: Exact existing admission ID for recovery (package--version)
+        required: true
+        type: string
+permissions:
+  contents: read
+# Unique commit group avoids GitHub replacing pending different catalogue pushes.
+concurrency:
+  group: factory-catalogue-${{ github.event.comment.id || github.sha }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && github.event.repository.private == false && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) || (github.event_name == 'issue_comment' && github.event.issue.number == 7 && !github.event.issue.pull_request && github.actor == github.repository_owner && startsWith(github.event.comment.body, 'FACTORY_ADMISSION_V1')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      count: ${{ steps.select.outputs.count }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check existing queue and STOP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/issues/7" --jq .state)" = open
+          gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null and (.title | ascii_downcase) == "stop") | .number' > "$RUNNER_TEMP/stops"
+          test ! -s "$RUNNER_TEMP/stops"
+      - name: Validate planner and receipt controls
+        run: python3 -m unittest discover -s tools/install -p 'test_catalogue_*.py' -v
+      - name: Select exact append-only admissions
+        id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+          ADMISSION: ${{ inputs.admission }}
+          OWNER: ${{ github.repository_owner }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            python3 -I tools/install/catalogue_plan.py plan --before "$BEFORE" --head "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = issue_comment ]; then
+            python3 -I tools/install/catalogue_plan.py plan --event-file "$GITHUB_EVENT_PATH" --owner "$OWNER" --head "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          else
+            python3 -I tools/install/catalogue_plan.py plan --admission "$ADMISSION" --head "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          fi
+  stage:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      ADMISSION: ${{ matrix.id }}
+      PINNED_MANIFEST: ${{ matrix.manifest }}
+      COPY: ${{ matrix.copy }}
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PIP_NO_INPUT: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: trusted
+          persist-credentials: false
+      - name: Download exact locked wheels and audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -m 700 out out/wheels
+          python3 -I trusted/tools/install/catalogue_plan.py lock-env "$ADMISSION" "$GITHUB_WORKSPACE/out" > out/admission-sha256.txt
+          python3 -m venv downloader
+          python3 -m venv checks
+          # Wheel-only, pinned hashes, no package execution in this network-enabled step.
+          (ulimit -f 262144; downloader/bin/python -I -m pip --isolated download --index-url https://pypi.org/simple --only-binary :all: --require-hashes -r out/runtime.lock -d out/wheels)
+          test "$(du -sb out/wheels | cut -f1)" -le 268435456
+          checks/bin/python -I -m pip --isolated install --only-binary :all: --require-hashes -r trusted/tools/install/checks.lock
+          checks/bin/pip-audit --disable-pip --require-hashes -r out/runtime.lock --format json --output out/audit.json
+          python3 -I -m pip list --format=json > out/host-before.json
+      - name: Offline install in dedicated non-sudo user
+        shell: bash
+        run: |
+          set -euo pipefail
+          # No running service, credentials, private files, sudo or network for the tested package.
+          sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin factory-probe
+          LANE="$(mktemp -d /tmp/factory-catalogue.XXXXXXXX)"
+          sudo chown root:root "$LANE"
+          sudo chmod 755 "$LANE"
+          sudo install -d -o root -g root -m 755 "$LANE/wheels"
+          sudo install -d -o factory-probe -g factory-probe -m 700 "$LANE/home"
+          sudo install -m 444 out/wheels/*.whl "$LANE/wheels/"
+          sudo install -m 444 out/runtime.lock out/admission.json trusted/tools/install/catalogue_plan.py "$LANE/"
+          offline() { sudo unshare --net -- sudo -u factory-probe env -i PATH=/usr/bin:/bin HOME="$LANE/home" LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 /usr/bin/setpriv --no-new-privs "$@"; }
+          OUT="$GITHUB_WORKSPACE/out"
+          cd "$LANE"
+          offline /usr/bin/python3 -I -c 'import os,socket; from pathlib import Path; assert os.getuid()!=0 and {name for _,name in socket.if_nameindex()}=={"lo"}; assert "NoNewPrivs:\t1" in Path("/proc/self/status").read_text()'
+          offline /usr/bin/python3 -m venv "$LANE/home/run"
+          PY="$LANE/home/run/bin/python"
+          offline "$PY" -I -m pip --isolated install --no-index --only-binary :all: --find-links "$LANE/wheels" --require-hashes -r "$LANE/runtime.lock"
+          offline "$PY" -I -m pip check | tee "$OUT/pip-check.txt"
+          offline "$PY" -I -m pip list --format=json > "$OUT/packages.json"
+          offline "$PY" -I "$LANE/catalogue_plan.py" probe "$ADMISSION" "$LANE/admission.json" > "$OUT/probe.json"
+          python3 -I -m pip list --format=json > "$OUT/host-after.json"
+          cmp "$OUT/host-before.json" "$OUT/host-after.json"
+          python3 -I -c 'import json,os; print(json.dumps({"status":"STAGED_SMOKE_PASS_NOT_LIVE","admission":os.environ["ADMISSION"],"copy":os.environ["COPY"],"run":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"commit":os.environ["GITHUB_SHA"],"event":os.environ["GITHUB_EVENT_NAME"]}))' > "$OUT/receipt.json"
+          (cd "$OUT" && sha256sum admission.json admission-sha256.txt runtime.lock wheels/*.whl audit.json packages.json probe.json pip-check.txt host-before.json host-after.json receipt.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: auto-catalogue-${{ matrix.id }}-${{ matrix.copy }}-${{ github.run_attempt }}
+          path: out
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: auto-failed-${{ matrix.id }}-${{ matrix.copy }}-${{ github.run_attempt }}
+          path: out
+          retention-days: 30
+          if-no-files-found: warn
+  receipt:
+    needs: [plan, stage]
+    if: always() && github.ref == 'refs/heads/main' && github.event.repository.private == false && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) || (github.event_name == 'issue_comment' && github.event.issue.number == 7 && !github.event.issue.pull_request && github.actor == github.repository_owner && startsWith(github.event.comment.body, 'FACTORY_ADMISSION_V1')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      # Only this trusted receipt job can create a durable DRAFT archive.
+      contents: write
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PLAN_RESULT: ${{ needs.plan.result }}
+      STAGE_RESULT: ${{ needs.stage.result }}
+      COUNT: ${{ needs.plan.outputs.count }}
+      MATRIX: ${{ needs.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Independently verify both staged wheel archives
+        id: verify
+        if: needs.stage.result == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/catalogue-receipts"
+          printf '%s\n' "$MATRIX" > "$RUNNER_TEMP/matrix.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > "$RUNNER_TEMP/artifacts.json"
+          python3 -I - <<'PY' > "$RUNNER_TEMP/artifact-ids"
+          import json, os, pathlib
+          p = pathlib.Path(os.environ["RUNNER_TEMP"])
+          matrix = json.loads((p/"matrix.json").read_text())["include"]
+          attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+          names = {f"auto-catalogue-{x['id']}-{x['copy']}-{attempt}" for x in matrix}
+          entries = [x for x in json.loads((p/"artifacts.json").read_text())["artifacts"] if x["name"] in names and not x["expired"]]
+          assert 0 < len(names) == len(entries) <= 6 and {x["name"] for x in entries} == names
+          for x in entries:
+              assert type(x["id"]) is int and 0 < x["size_in_bytes"] <= 300*1024*1024
+              print(x["id"])
+          PY
+          while IFS= read -r id; do
+            timeout 90s gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/catalogue-receipts/$id.zip"
+          done < "$RUNNER_TEMP/artifact-ids"
+          python3 -I tools/install/catalogue_receipts.py "$RUNNER_TEMP/matrix.json" "$RUNNER_TEMP/artifacts.json" "$RUNNER_TEMP/catalogue-receipts" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" > "$RUNNER_TEMP/verified.json"
+          cat "$RUNNER_TEMP/verified.json"
+      - name: Preserve verified files in an unpublished draft release
+        id: archive
+        if: steps.verify.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="catalogue-stage-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" "$RUNNER_TEMP/catalogue-receipts/"*.zip "$RUNNER_TEMP/verified.json" "$RUNNER_TEMP/matrix.json" "$RUNNER_TEMP/artifacts.json" --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "Factory staged archive $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" --notes "Verified isolated installation artifacts only. NOT LIVE. Do not publish or activate without the existing independent release gate."
+          gh release view "$tag" --json databaseId,isDraft,targetCommitish,url > "$RUNNER_TEMP/archive-release.json"
+          release_id="$(jq -er 'select(.isDraft == true) | .databaseId' "$RUNNER_TEMP/archive-release.json")"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$RUNNER_TEMP/archive-assets.json"
+          python3 -I - <<'PY'
+          import hashlib, json, os, pathlib
+          p=pathlib.Path(os.environ["RUNNER_TEMP"])
+          d=json.loads((p/"archive-assets.json").read_text())
+          assert d["draft"] is True and d["target_commitish"]==os.environ["GITHUB_SHA"]
+          files=list((p/"catalogue-receipts").glob("*.zip"))+[p/"verified.json",p/"matrix.json",p/"artifacts.json"]
+          assets={x["name"]:x for x in d["assets"]}
+          assert len(assets)==len(files) and set(assets)=={f.name for f in files}
+          for f in files:
+              with f.open("rb") as stream:
+                  h=hashlib.file_digest(stream,"sha256").hexdigest()
+              assert assets[f.name]["size"]==f.stat().st_size and assets[f.name].get("digest")=="sha256:"+h
+          PY
+      - name: Record run and artifact hashes in the existing issue
+        env:
+          VERIFIED: ${{ steps.verify.outcome }}
+          ARCHIVED: ${{ steps.archive.outcome }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > "$RUNNER_TEMP/artifacts.json"
+          export URL="$url"
+          python3 -I - <<'PY' > "$RUNNER_TEMP/receipt.md"
+          import json, os, pathlib, re
+          env = os.environ
+          a = json.loads((pathlib.Path(env["RUNNER_TEMP"])/"artifacts.json").read_text())
+          items = [x for x in a["artifacts"] if x["name"].startswith("auto-catalogue-") and x["name"].endswith("-"+env["GITHUB_RUN_ATTEMPT"]) and not x["expired"]]
+          count = int(env["COUNT"]) if env["COUNT"].isdigit() else 0
+          matrix=json.loads(env["MATRIX"])["include"] if env["MATRIX"] else []
+          expected={f"auto-catalogue-{x['id']}-{x['copy']}-{env['GITHUB_RUN_ATTEMPT']}" for x in matrix}
+          actual={x["name"] for x in items}
+          passed = env["VERIFIED"]=="success" and env["PLAN_RESULT"]=="success" and env["STAGE_RESULT"]=="success" and count>0 and len(items)==len(expected)==2*count and actual==expected and all(re.fullmatch(r"sha256:[0-9a-f]{64}",x.get("digest","")) for x in items)
+          state = ("STAGED_SMOKE_PASS_NOT_LIVE" if env["ARCHIVED"]=="success" else "STAGED_PASS_ARCHIVE_BLOCKED") if passed else ("NO_NEW_ADMISSIONS" if env["PLAN_RESULT"]=="success" and count==0 else "BLOCKED")
+          print(f"Automatic catalogue receipt: {state}\n\nRun: {env['URL']}\nCommit: {env['GITHUB_SHA']}\nPlan: {env['PLAN_RESULT']}; staging: {env['STAGE_RESULT']}; verification: {env['VERIFIED']}; draft archive: {env['ARCHIVED']}; admissions: {count}; queue comment: {env['COMMENT_ID'] or 'main-push/manual'}.")
+          for x in items:
+              print(f"- {x['name']}: {x.get('digest','NOT CHECKED')}, expires {x['expires_at']}")
+          archive=pathlib.Path(env["RUNNER_TEMP"])/"archive-release.json"
+          if archive.exists():
+              print(f"Draft archive: {json.loads(archive.read_text())['url']}")
+          print("\nNo live activation. A PASS includes independent artifact and repeat wheel hash verification; full integration remains separately reviewable. GitHub artifacts expire; the verified draft archive is retained separately when archive status passes. No automatic retry or publication.")
+          PY
+          cat "$RUNNER_TEMP/receipt.md" >> "$GITHUB_STEP_SUMMARY"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/7/comments" -f body="$(cat "$RUNNER_TEMP/receipt.md")" --jq .html_url
+          if [ "$PLAN_RESULT" = success ] && [ "$STAGE_RESULT" = success ]; then
+            grep -q '^Automatic catalogue receipt: STAGED_SMOKE_PASS_NOT_LIVE$' "$RUNNER_TEMP/receipt.md"
+          fi
