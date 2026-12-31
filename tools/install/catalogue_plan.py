@@ -17,6 +17,7 @@ MAX_COMMENT_LOCKS = 32
 MAX_BYTES = 32768
 NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 VERSION = r"[0-9]+(?:\.[0-9]+){1,5}"
+LOCK_VERSION = rf"{VERSION}(?:\.post[0-9]+)?"
 IDENT = rf"{NAME}--{VERSION}"
 SHA = r"[0-9a-f]{64}"
 COMMIT = r"[0-9a-f]{40}"
@@ -65,7 +66,7 @@ def parse(raw, ident):
     for entry in locks:
         require(isinstance(entry, dict) and set(entry) == {"name", "version", "sha256"}, "invalid lock fields")
         n, v, h = entry["name"], entry["version"], entry["sha256"]
-        require(match(NAME, n) and match(VERSION, v) and match(SHA, h), "invalid pinned wheel")
+        require(match(NAME, n) and match(LOCK_VERSION, v) and match(SHA, h), "invalid pinned wheel")
         require(n not in seen, "duplicate/conflicting dependency")
         seen[n] = v
     require(seen.get(name) == version, "primary package missing or mismatched")
