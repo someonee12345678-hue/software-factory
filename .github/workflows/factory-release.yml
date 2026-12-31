@@ -30,7 +30,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/factory-venv"
           PY="$RUNNER_TEMP/factory-venv/bin/python"
           "$PY" -m pip install --disable-pip-version-check pytest==8.3.5
-          (cd .. && "$PY" -m pytest -q factory/tests --junitxml="$RUNNER_TEMP/factory-results.xml")
+          (cd .. && "$PY" -m pytest -q factory/tests factory/tools/install --junitxml="$RUNNER_TEMP/factory-results.xml")
           "$PY" -m factory.demo --reset
           "$PY" quality/ci_receipt.py "$RUNNER_TEMP/factory-results.xml" data/ledger.jsonl
       - name: Rust compiler smoke (not production Rust or native fuzzing)
