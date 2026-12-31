@@ -5,21 +5,47 @@ on:
     paths: ['tools/install/**', '.github/workflows/factory-native-catalogue.yml', 'catalogue/native-admissions/**']
   push:
     branches: [main]
-    paths: ['catalogue/native-admissions/opa--1.23.3.json']
+    paths: ['catalogue/native-admissions/opa--1.23.3.json', 'catalogue/native-recovery/52891462031.json']
 permissions:
   contents: read
 jobs:
   controls:
     runs-on: ubuntu-24.04
     timeout-minutes: 4
+    outputs:
+      mode: ${{ steps.select.outputs.mode }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0
       - run: python3 -m unittest discover -s tools/install -p 'test_catalogue_*.py' -v
+      - name: Select exact append-only native operation
+        id: select
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA"
+          changes="$(git diff --name-status --no-renames "$BEFORE" "$GITHUB_SHA" -- catalogue/native-admissions/ catalogue/native-recovery/)"
+          case "$changes" in
+            "$(printf 'A\tcatalogue/native-admissions/opa--1.23.3.json')") echo mode=stage >> "$GITHUB_OUTPUT" ;;
+            "$(printf 'A\tcatalogue/native-recovery/52891462031.json')")
+              test "$(git ls-tree "$GITHUB_SHA" -- catalogue/native-recovery/52891462031.json | cut -d' ' -f1)" = 100644
+              python3 -I - <<'RECOVERY'
+          import json
+          from pathlib import Path
+          p=Path("catalogue/native-recovery/52891462031.json")
+          assert p.stat().st_size <= 2048
+          assert json.loads(p.read_bytes()) == {"run":52891462031,"attempt":1,"commit":"7c4b5b4a4f8323c1b143c529e6652afa6cb00a60","purpose":"archive-only"}
+          RECOVERY
+              echo mode=recovery >> "$GITHUB_OUTPUT" ;;
+            *) echo "Unexpected native catalogue change" >&2; exit 1 ;;
+          esac
   stage:
     needs: controls
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    if: needs.controls.outputs.mode == 'stage' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -109,23 +135,34 @@ jobs:
       issues: write
     env:
       GH_TOKEN: ${{ github.token }}
+      MODE: ${{ needs.controls.outputs.mode }}
+      SOURCE_RUN: ${{ needs.controls.outputs.mode == 'recovery' && '52891462031' || github.run_id }}
+      SOURCE_ATTEMPT: ${{ needs.controls.outputs.mode == 'recovery' && '1' || github.run_attempt }}
+      SOURCE_COMMIT: ${{ needs.controls.outputs.mode == 'recovery' && '7c4b5b4a4f8323c1b143c529e6652afa6cb00a60' || github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Verify paired native archives without execution
         id: verify
-        if: needs.stage.result == 'success'
+        if: needs.controls.result == 'success' && (needs.stage.result == 'success' || needs.controls.outputs.mode == 'recovery')
         run: |
           set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/issues/7" --jq .state)" = open
+          gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null and (.title | ascii_downcase) == "stop") | .number' > "$RUNNER_TEMP/stops"
+          test ! -s "$RUNNER_TEMP/stops"
           mkdir -m 700 "$RUNNER_TEMP/native"
           cd "$RUNNER_TEMP/native"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > artifacts.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" > artifacts.json
           python3 -I - <<'PY' > ids
           import json, os
-          names = {f"native-opa-{c}-{os.environ['GITHUB_RUN_ATTEMPT']}" for c in ("first", "repeat")}
+          names = {f"native-opa-{c}-{os.environ['SOURCE_ATTEMPT']}" for c in ("first", "repeat")}
           rows = [a for a in json.load(open("artifacts.json"))["artifacts"] if a["name"] in names and not a["expired"]]
           assert len(rows) == 2 and {a["name"] for a in rows} == names
+          if os.environ["MODE"] == "recovery":
+              assert {a["id"]: a["digest"] for a in rows} == {
+                  18299871239:"sha256:88e8613e07eace7f2018738f8c8e728bd273b8fdf34f087b680f107374d44aa3",
+                  18298847860:"sha256:fdb415222d285614a49ab00b6b30641628c60e619a830834c243ca7b6a9171a7"}
           for a in rows:
               assert type(a["id"]) is int and a["id"] > 0 and 0 < a["size_in_bytes"] <= 80*1024*1024
               print(a["id"])
@@ -133,23 +170,23 @@ jobs:
           while IFS= read -r id; do
             (ulimit -f 81920; timeout 90s gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$id.zip")
           done < ids
-          python3 -I "$GITHUB_WORKSPACE/tools/install/native_catalogue.py" verify . > verified.json
+          GITHUB_RUN_ID="$SOURCE_RUN" GITHUB_RUN_ATTEMPT="$SOURCE_ATTEMPT" GITHUB_SHA="$SOURCE_COMMIT" python3 -I "$GITHUB_WORKSPACE/tools/install/native_catalogue.py" verify . > verified.json
       - name: Retain binary evidence in verified unpublished draft
         id: archive
         if: steps.verify.outcome == 'success'
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/native"
-          tag="native-opa-stage-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          gh release create "$tag" ./*.zip verified.json artifacts.json --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "OPA native staged evidence $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" --notes "Not live. No activation. Existing independent release gate remains in force."
-          rid="$(gh release view "$tag" --json databaseId,isDraft --jq 'select(.isDraft == true) | .databaseId')"
+          tag="native-opa-stage-$SOURCE_RUN-$SOURCE_ATTEMPT"
+          gh release create --repo "$GITHUB_REPOSITORY" "$tag" ./*.zip verified.json artifacts.json --draft --prerelease --latest=false --target "$SOURCE_COMMIT" --title "OPA native staged evidence $SOURCE_RUN/$SOURCE_ATTEMPT" --notes "Not live. No activation. Existing independent release gate remains in force."
+          rid="$(gh release view --repo "$GITHUB_REPOSITORY" "$tag" --json databaseId,isDraft --jq 'select(.isDraft == true) | .databaseId')"
           test -n "$rid"
           gh api "repos/$GITHUB_REPOSITORY/releases/$rid" > release.json
           python3 -I - <<'PY'
           import hashlib, json, os
           from pathlib import Path
           d=json.load(open("release.json"))
-          assert d["draft"] is True and d["target_commitish"] == os.environ["GITHUB_SHA"]
+          assert d["draft"] is True and d["target_commitish"] == os.environ["SOURCE_COMMIT"]
           files=list(Path(".").glob("*.zip"))+[Path("verified.json"),Path("artifacts.json")]
           a={x["name"]:x for x in d["assets"]}
           assert len(d["assets"]) == len(files) and set(a) == {p.name for p in files}
@@ -166,8 +203,9 @@ jobs:
         run: |
           set -euo pipefail
           status=BLOCKED
-          if [ "$STAGE/$VERIFY/$ARCHIVE" = success/success/success ]; then status=STAGED_SMOKE_PASS_NOT_LIVE; fi
+          if [ "$VERIFY/$ARCHIVE" = success/success ] && { [ "$STAGE" = success ] || [ "$MODE" = recovery ]; }; then status=STAGED_SMOKE_PASS_NOT_LIVE; fi
           printf 'Native OPA 1.23.3: %s\nRun: %s/%s/actions/runs/%s\nCommit: %s\nStage: %s; verify: %s; archive: %s. No activation.\n' "$status" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA" "$STAGE" "$VERIFY" "$ARCHIVE" > "$RUNNER_TEMP/receipt.md"
+          printf 'Original stage run: %s/%s/actions/runs/%s (attempt %s); original commit: %s; mode: %s.\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$SOURCE_RUN" "$SOURCE_ATTEMPT" "$SOURCE_COMMIT" "$MODE" >> "$RUNNER_TEMP/receipt.md"
           if [ -f "$RUNNER_TEMP/native/release.json" ]; then jq -r '.html_url' "$RUNNER_TEMP/native/release.json" >> "$RUNNER_TEMP/receipt.md"; fi
           cat "$RUNNER_TEMP/receipt.md" >> "$GITHUB_STEP_SUMMARY"
           gh api --method POST "repos/$GITHUB_REPOSITORY/issues/7/comments" -f body="$(cat "$RUNNER_TEMP/receipt.md")"
