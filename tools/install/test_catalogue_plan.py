@@ -32,6 +32,29 @@ class SchemaTests(unittest.TestCase):
     def test_valid(self):
         self.assertEqual(c.parse(raw(manifest()), "example-tool--1.2.3"), manifest())
 
+    def test_dependency_post_release(self):
+        d = manifest()
+        d["locks"].append({"name": "python-dateutil", "version": "2.9.0.post0", "sha256": "b"*64})
+        self.assertEqual(c.parse(raw(d), "example-tool--1.2.3"), d)
+        with tempfile.TemporaryDirectory() as p:
+            c.write_lock(d, raw(d), Path(p))
+            self.assertIn("python-dateutil==2.9.0.post0 --hash=sha256:" + "b"*64,
+                          (Path(p)/"runtime.lock").read_text())
+
+    def test_post_release_primary_still_refused(self):
+        with self.assertRaises(ValueError):
+            c.parse(raw(manifest(version="1.2.3.post0")), "example-tool--1.2.3.post0")
+
+    def test_invalid_dependency_versions_still_refused(self):
+        for v in ("2.9.0rc1", "2.9.0.dev1", "2.9.0+local", "1!2.9.0",
+                  "2.9.0.post", "2.9.0.post0.post1", "2.9.0.post0\n--index-url",
+                  "2.9.0.post0;python_version", "2.9.0.post0/../x", "2.9.0.post０"):
+            with self.subTest(v=v):
+                d = manifest()
+                d["locks"].append({"name": "dep", "version": v, "sha256": "b"*64})
+                with self.assertRaises(ValueError):
+                    c.parse(raw(d), "example-tool--1.2.3")
+
     def test_mutations(self):
         cases = [
             ("schema", True), ("schema", 2), ("package", "a;touch-x"),
