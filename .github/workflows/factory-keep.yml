@@ -1,0 +1,51 @@
+# Gives passed tools a permanent private copy before GitHub deletes the temporary one. Runs no tool, publishes nothing.
+name: Factory keep tools
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/factory-keep.yml', 'tools/install/keep_artifacts.py']
+  schedule:
+    - cron: '23 10 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: factory-keep
+  cancel-in-progress: false
+jobs:
+  keep:
+    if: github.ref == 'refs/heads/main' && github.event.repository.private != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      issues: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Respect an open STOP issue
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null and (.title | ascii_downcase) == "stop") | .number' > "$RUNNER_TEMP/stops"
+          test ! -s "$RUNNER_TEMP/stops"
+      - name: Pick, download, check, keep
+        run: |
+          set -euo pipefail
+          plan="$RUNNER_TEMP/kept.json"; files="$RUNNER_TEMP/files"; mkdir "$files"
+          python3 -I tools/install/test_catalogue_keep.py
+          python3 -I tools/install/keep_artifacts.py plan "$plan" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$(jq length "$plan")" = 0 ]; then exit 0; fi
+          jq -r '.[] | "\(.id) \(.file)"' "$plan" | while read -r id file; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$files/$file"
+          done
+          python3 -I tools/install/keep_artifacts.py verify "$plan" "$files"
+          tag="kept-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gh release create "$tag" "$files"/*.zip "$plan" --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "Factory kept tools $GITHUB_RUN_ID" --notes "Permanent copies of tools that passed earlier. NOT LIVE. Do not publish."
+          id="$(gh release view "$tag" --json databaseId --jq .databaseId)"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '[.assets[] | {(.name): .digest}] | add' > "$RUNNER_TEMP/got.json"
+          jq -e --slurpfile got "$RUNNER_TEMP/got.json" 'all(.[]; $got[0][.file] == .digest)' "$plan"
+          echo "Kept and checked: $tag" | tee -a "$GITHUB_STEP_SUMMARY"
