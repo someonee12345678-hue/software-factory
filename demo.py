@@ -10,8 +10,8 @@ import os
 
 from .adapters.chatbot import chatbot_from_config
 from .adapters.storage import Fingerprints, Ledger
-from .pipeline import Pipeline
-from .queue import JobQueue
+from .core.pipeline import Pipeline
+from .core.queue import JobQueue
 
 
 def main():
