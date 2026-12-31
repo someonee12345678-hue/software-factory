@@ -18,7 +18,8 @@ MAX_BYTES = 32768
 NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 VERSION = r"[0-9]+(?:\.[0-9]+){1,5}"
 LOCK_VERSION = rf"{VERSION}(?:\.post[0-9]+)?"
-IDENT = rf"{NAME}--{VERSION}"
+BASE_IDENT = rf"{NAME}--{VERSION}"
+IDENT = rf"{BASE_IDENT}(?:--r(?:[2-9]|[1-9][0-9]{1,2}))?"
 SHA = r"[0-9a-f]{64}"
 COMMIT = r"[0-9a-f]{40}"
 MODULE = r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*){0,3}"
@@ -34,6 +35,18 @@ def require(ok, message):
 
 def match(pattern, value):
     return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+
+def base_ident(ident):
+    return ident.rsplit("--r", 1)[0] if re.search(r"--r[0-9]+$", ident) else ident
+
+
+def prior_ident(ident):
+    base = base_ident(ident)
+    if base == ident:
+        return None
+    revision = int(ident.rsplit("--r", 1)[1])
+    return base if revision == 2 else f"{base}--r{revision - 1}"
 
 
 def unique(pairs):
@@ -54,7 +67,7 @@ def parse(raw, ident):
     require(type(data["schema"]) is int and data["schema"] == 1, "unknown schema")
     name, version = data["package"], data["version"]
     require(match(NAME, name) and match(VERSION, version), "invalid package or version")
-    require(ident == f"{name}--{version}", "identity mismatch")
+    require(base_ident(ident) == f"{name}--{version}", "identity mismatch")
     require(data["source"] == f"https://pypi.org/project/{name}/{version}/", "source must be exact PyPI release")
     require(match(MODULE, data["module"]), "invalid import name")
     require(data["probe"] in ("import-only", "z3-sat-unsat"), "unknown probe")
@@ -88,6 +101,19 @@ def read_commit(commit, ident):
     return parse(raw, ident), raw
 
 
+def validate_revision(previous_commit, ident, data):
+    previous = prior_ident(ident)
+    if previous is None:
+        return
+    old, _ = read_commit(previous_commit, previous)
+    require(all(old[k] == data[k] for k in ("schema", "package", "version", "source", "module", "probe")),
+            "revision changes primary admission identity")
+    old_locks = {x["name"]: (x["version"], x["sha256"]) for x in old["locks"]}
+    new_locks = {x["name"]: (x["version"], x["sha256"]) for x in data["locks"]}
+    require(old_locks[data["package"]] == new_locks[data["package"]], "revision changes primary wheel")
+    require(old_locks != new_locks, "revision must change dependency pins")
+
+
 def plan(before, head):
     require(match(COMMIT, before) and match(COMMIT, head) and before != head, "invalid push range")
     require(subprocess.run(["git", "merge-base", "--is-ancestor", before, head], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0, "not an append-only history")
@@ -100,7 +126,8 @@ def plan(before, head):
         require(path.startswith(PREFIX) and path.endswith(".json"), "invalid admission path")
         ident = path[len(PREFIX):-5]
         data, _ = read_commit(head, ident)
-        require(ident not in OLD, "existing manual pin must use the original lane")
+        require(base_ident(ident) not in OLD, "existing manual pin must use the original lane")
+        validate_revision(before, ident, data)
         ids.append(ident)
     require(len(ids) <= MAX_BATCH, "batch cap exceeded; retain commits for manual exact replay")
     require(len(set(ids)) == len(ids), "duplicate admission")
@@ -198,7 +225,8 @@ def main():
             entries = comment_plan(json.loads(args.event_file.read_bytes()), args.owner)
         elif args.admission:
             data, _ = read_commit(args.head, args.admission)
-            require(args.admission not in OLD, "manual pin not supported here")
+            require(base_ident(args.admission) not in OLD, "manual pin not supported here")
+            validate_revision(args.head, args.admission, data)
             entries = {args.admission: json.dumps(data, sort_keys=True, separators=(",", ":"))}
         else:
             ids = plan(args.before, args.head)

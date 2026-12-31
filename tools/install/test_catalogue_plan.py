@@ -267,6 +267,83 @@ class GitTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.plan(self.base, self.commit("old family"))
 
+    def revision(self, rev=2, version="1.2.3", change=True, root_change=False):
+        d = manifest(version=version)
+        if change:
+            d["locks"].append({"name": "dep", "version": "2.0", "sha256": "b"*64})
+        if root_change:
+            d["locks"][0]["sha256"] = "c"*64
+        p = Path(c.PREFIX + f"example-tool--{version}--r{rev}.json")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(raw(d))
+        return p
+
+    def test_revision_is_append_only(self):
+        original = self.add(); first = self.commit("original")
+        old_bytes = original.read_bytes()
+        self.revision(); head = self.commit("revised")
+        self.assertEqual(c.plan(first, head), ["example-tool--1.2.3--r2"])
+        self.assertEqual(original.read_bytes(), old_bytes)
+        data, _ = c.read_commit(head, "example-tool--1.2.3--r2")
+        c.validate_revision(head, "example-tool--1.2.3--r2", data)
+
+    def test_next_revision_uses_immediate_predecessor(self):
+        self.add(); first = self.commit("original")
+        p = self.revision(); second = self.commit("second")
+        self.assertEqual(c.plan(first, second), ["example-tool--1.2.3--r2"])
+        new = json.loads(p.read_text())
+        new["locks"][1]["version"] = "2.1"
+        new["locks"][1]["sha256"] = "d"*64
+        p.with_name("example-tool--1.2.3--r3.json").write_bytes(raw(new))
+        third = self.commit("third")
+        self.assertEqual(c.plan(second, third), ["example-tool--1.2.3--r3"])
+
+    def test_revision_metadata_change_refused(self):
+        self.add(); first = self.commit("original")
+        p = self.revision()
+        changed = json.loads(p.read_text()); changed["module"] = "different"
+        p.write_bytes(raw(changed)); head = self.commit("changed probe target")
+        with self.assertRaises(ValueError): c.plan(first, head)
+
+    def test_revision_reorder_only_refused(self):
+        p = self.add()
+        d = json.loads(p.read_text())
+        d["locks"].append({"name": "dep", "version": "2.0", "sha256": "b"*64})
+        p.write_bytes(raw(d)); first = self.commit("original")
+        d["locks"].reverse()
+        p.with_name("example-tool--1.2.3--r2.json").write_bytes(raw(d))
+        head = self.commit("reorder")
+        with self.assertRaises(ValueError): c.plan(first, head)
+
+    def test_revision_without_predecessor_refused(self):
+        self.revision(); head = self.commit("orphan")
+        with self.assertRaises(ValueError): c.plan(self.base, head)
+
+    def test_revision_skip_refused(self):
+        self.add(); first = self.commit("original")
+        self.revision(rev=3); head = self.commit("skip")
+        with self.assertRaises(ValueError): c.plan(first, head)
+
+    def test_identical_revision_refused(self):
+        self.add(); first = self.commit("original")
+        self.revision(change=False); head = self.commit("identical")
+        with self.assertRaises(ValueError): c.plan(first, head)
+
+    def test_revision_primary_hash_change_refused(self):
+        self.add(); first = self.commit("original")
+        self.revision(root_change=True); head = self.commit("new primary")
+        with self.assertRaises(ValueError): c.plan(first, head)
+
+    def test_same_batch_predecessor_refused(self):
+        self.add(); self.revision(); head = self.commit("both")
+        with self.assertRaises(ValueError): c.plan(self.base, head)
+
+    def test_invalid_revision_suffix_refused(self):
+        for suffix in ("--r1", "--r02", "--r1000", "--r2/../x"):
+            with self.subTest(suffix=suffix):
+                with self.assertRaises(ValueError):
+                    c.parse(raw(manifest()), "example-tool--1.2.3" + suffix)
+
     def test_new_version_separate(self):
         self.add(); first = self.commit("new")
         self.add(version="2.0.0")
