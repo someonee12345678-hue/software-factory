@@ -21,8 +21,9 @@ def claim(c, who, now=None):
     c.execute("BEGIN IMMEDIATE")
     try:
         c.execute("UPDATE jobs SET state='PARKED', note='gave up after 3 tries: '||note WHERE state='CLAIMED' AND until<? AND tries>=3", (now,))
-        row = c.execute("""UPDATE jobs SET state='CLAIMED', who=?, until=?, tries=tries+1 WHERE id=(SELECT id FROM jobs j WHERE (state='WAITING' OR (state='CLAIMED' AND until<?)) AND tries<3
-            AND NOT EXISTS(SELECT 1 FROM jobs k WHERE k.host=j.host AND ((k.state='CLAIMED' AND k.until>=?) OR (k.state!='CLAIMED' AND k.until>?))) ORDER BY tries,id LIMIT 1) RETURNING id,link,tries""", (who, now + LEASE, now, now, now)).fetchone()
+        row = c.execute("""SELECT id,link,tries+1 FROM jobs j WHERE (state='WAITING' OR (state='CLAIMED' AND until<?)) AND tries<3
+            AND NOT EXISTS(SELECT 1 FROM jobs k WHERE k.host=j.host AND ((k.state='CLAIMED' AND k.until>=?) OR (k.state!='CLAIMED' AND k.until>?))) ORDER BY tries,id LIMIT 1""", (now, now, now)).fetchone()
+        if row: c.execute("UPDATE jobs SET state='CLAIMED', who=?, until=?, tries=tries+1 WHERE id=?", (who, now + LEASE, row[0]))
         c.execute("COMMIT"); return row
     except BaseException: c.execute("ROLLBACK"); raise
 
