@@ -158,8 +158,8 @@
     },
     {
       "name": "multidict",
-      "version": "6.7.1",
-      "sha256": "bfde23ef6ed9db7eaee6c37dcec08524cb43903c60b285b172b6c094711b3961"
+      "version": "6.9.1",
+      "sha256": "976fd7689d69ec78d67d31d38d396d8adb562f7e8368279f76aed4aa451fa06d"
     },
     {
       "name": "numpy",
