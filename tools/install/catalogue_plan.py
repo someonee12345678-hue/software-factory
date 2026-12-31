@@ -12,7 +12,8 @@ import sys
 
 PREFIX = "catalogue/admissions/"
 MAX_BATCH = 3
-MAX_LOCKS = 32
+MAX_LOCKS = 64
+MAX_COMMENT_LOCKS = 32
 MAX_BYTES = 32768
 NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 VERSION = r"[0-9]+(?:\.[0-9]+){1,5}"
@@ -123,6 +124,7 @@ def comment_plan(event, owner):
         ident = f"{data.get('package')}--{data.get('version')}"
         frozen = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
         parsed = parse(frozen, ident)
+        require(len(parsed["locks"]) <= MAX_COMMENT_LOCKS, "owner comment lock cap exceeded; use reviewed manifest")
         require(ident not in OLD, "existing manual pin must use original lane")
         require(ident not in result, "duplicate admission")
         result[ident] = frozen.decode()

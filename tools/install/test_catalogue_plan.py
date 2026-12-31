@@ -22,6 +22,13 @@ def raw(x):
 
 
 class SchemaTests(unittest.TestCase):
+    def test_reviewed_lock_limit(self):
+        d = manifest()
+        d["locks"] += [{"name": f"dep-{i}", "version": "1.0", "sha256": "b"*64} for i in range(63)]
+        self.assertEqual(len(c.parse(raw(d), "example-tool--1.2.3")["locks"]), 64)
+        d["locks"].append({"name": "too-many", "version": "1.0", "sha256": "c"*64})
+        with self.assertRaises(ValueError): c.parse(raw(d), "example-tool--1.2.3")
+
     def test_valid(self):
         self.assertEqual(c.parse(raw(manifest()), "example-tool--1.2.3"), manifest())
 
@@ -140,6 +147,13 @@ class CommentTests(unittest.TestCase):
     def test_duplicate_admission(self):
         with self.assertRaises(ValueError):
             c.comment_plan(self.event([manifest(), manifest()]), "owner")
+
+    def test_comment_lock_limit(self):
+        d = manifest()
+        d["locks"] += [{"name": f"dep-{i}", "version": "1.0", "sha256": "b"*64} for i in range(31)]
+        self.assertTrue(c.comment_plan(self.event([d]), "owner"))
+        d["locks"].append({"name": "extra", "version": "1.0", "sha256": "c"*64})
+        with self.assertRaises(ValueError): c.comment_plan(self.event([d]), "owner")
 
     def test_over_budget(self):
         with self.assertRaises(ValueError):

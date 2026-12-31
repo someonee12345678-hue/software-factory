@@ -37,7 +37,7 @@ def examine(path, artifact, row, run, attempt, commit):
     with zipfile.ZipFile(path) as z:
         infos = z.infolist()
         names = [i.filename for i in infos]
-        require(len(names) == len(set(names)) and len(names) <= 44, "duplicate or excessive ZIP entries")
+        require(len(names) == len(set(names)) and len(names) <= 75, "duplicate or excessive ZIP entries")
         require(set(names) >= CONTROL | {"SHA256SUMS"}, "missing control files")
         require(all(n in CONTROL or n == "SHA256SUMS" or WHEEL.fullmatch(n) for n in names), "unexpected archive member")
         require(all(not i.is_dir() and i.file_size <= MAX_MEMBER for i in infos) and sum(i.file_size for i in infos) <= MAX_ARCHIVE, "expanded archive exceeds limit")

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "package": "opa",
+  "version": "1.23.3",
+  "platform": "linux-amd64-static",
+  "source": "https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_linux_amd64_static",
+  "sha256": "eb9f15fa31dcef64b0becae753dbd3e27ec6fe7641748614d4ea7903af50bd1c",
+  "size": 64895610,
+  "checksum_sha256": "13da499c0769a6c3e0231d0e09090cb6d36d2e87620afe428623778adcd6a6d2",
+  "checksum_size": 89
+}
