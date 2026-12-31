@@ -43,6 +43,30 @@ class ReceiptTests(unittest.TestCase):
     def verify(self):
         return c.verify(self.matrix,self.meta,self.folder,"99","1","a"*40)
 
+    def test_reviewed_64_wheel_receipt(self):
+        locks = [{"name": "example", "version": "1.0", "sha256": self.pin}]
+        extra = {}
+        for i in range(63):
+            name = f"dep-{i}"
+            data = name.encode()
+            locks.append({"name": name, "version": "1.0", "sha256": c.digest(data)})
+            extra[f"wheels/dep_{i}-1.0-py3-none-any.whl"] = data
+        self.manifest = json.dumps({"package":"example","version":"1.0","probe":"import-only","locks":locks})
+        for row in self.matrix["include"]: row["manifest"] = self.manifest
+        def mutate(files):
+            files.update(extra)
+            files["runtime.lock"] = "".join(f'{x["name"]}=={x["version"]} --hash=sha256:{x["sha256"]}\n' for x in sorted(locks,key=lambda x:x["name"])).encode()
+            versions = [{"name":x["name"],"version":x["version"]} for x in locks]
+            files["packages.json"] = json.dumps(versions).encode()
+            files["audit.json"] = json.dumps({"dependencies":[dict(x,vulns=[]) for x in versions]}).encode()
+        self.meta = {"artifacts":[self.create(1,"first",mutate),self.create(2,"repeat",mutate)]}
+        self.assertEqual(len(self.verify()["pairs"]["example--1.0"]["first"]),64)
+        def excess(files):
+            mutate(files)
+            files["wheels/extra-1.0-py3-none-any.whl"] = b"unexpected"
+        self.meta["artifacts"][1] = self.create(2,"repeat",excess)
+        with self.assertRaises(ValueError): self.verify()
+
     def test_pair(self):
         self.assertEqual(self.verify()["artifacts"],2)
 

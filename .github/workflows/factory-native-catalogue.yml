@@ -1,0 +1,174 @@
+# Fixed OPA staging worker for the existing issue #7. No activation.
+name: Factory native catalogue staging
+on:
+  pull_request:
+    paths: ['tools/install/**', '.github/workflows/factory-native-catalogue.yml', 'catalogue/native-admissions/**']
+  push:
+    branches: [main]
+    paths: ['catalogue/native-admissions/opa--1.23.3.json']
+permissions:
+  contents: read
+jobs:
+  controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tools/install -p 'test_catalogue_*.py' -v
+  stage:
+    needs: controls
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [first, repeat]
+    env:
+      COPY: ${{ matrix.copy }}
+      GOTOOLCHAIN: local
+      GOPROXY: https://proxy.golang.org
+      GOSUMDB: sum.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Queue and append-only guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/issues/7" --jq .state)" = open
+          gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[] | select(.pull_request == null and (.title | ascii_downcase) == "stop") | .number' > "$RUNNER_TEMP/stops"
+          test ! -s "$RUNNER_TEMP/stops"
+          git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA"
+          test "$(git diff --name-status --no-renames "$BEFORE" "$GITHUB_SHA" -- catalogue/native-admissions/)" = "$(printf 'A\tcatalogue/native-admissions/opa--1.23.3.json')"
+          test "$(git ls-tree "$GITHUB_SHA" -- catalogue/native-admissions/opa--1.23.3.json | cut -d' ' -f1)" = 100644
+      - name: Download fixed binary and checksum
+        run: |
+          set -euo pipefail
+          mkdir -m 700 out
+          cp catalogue/native-admissions/opa--1.23.3.json out/admission.json
+          url=https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_linux_amd64_static
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 64895610 "$url" -o out/opa
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 30 --max-filesize 89 "$url.sha256" -o out/opa.sha256
+          python3 -I tools/install/native_catalogue.py check out
+      - name: Install pinned Go scanner and check known vulnerabilities
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 200000000 https://go.dev/dl/go1.26.11.linux-amd64.tar.gz -o "$RUNNER_TEMP/go.tar.gz"
+          echo "9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec  $RUNNER_TEMP/go.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/go.tar.gz" -C "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP/go/bin:$PATH" GOBIN="$RUNNER_TEMP/scanner"
+          go version
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          go version -m out/opa
+          timeout 180s "$GOBIN/govulncheck" -mode=binary out/opa 2>&1 | tee out/audit.log
+      - name: Test exact native file in offline non-root lane
+        run: |
+          set -euo pipefail
+          sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin factory-native-probe
+          LANE="$(mktemp -d /tmp/factory-native.XXXXXXXX)"
+          sudo chown root:root "$LANE"
+          sudo chmod 755 "$LANE"
+          sudo install -d -o factory-native-probe -g factory-native-probe -m 700 "$LANE/home"
+          sudo install -m 555 out/opa "$LANE/opa"
+          sudo install -m 444 tools/install/native_catalogue.py "$LANE/probe.py"
+          (cd "$LANE"; sudo unshare --net -- sudo -u factory-native-probe env -i PATH=/usr/bin:/bin HOME="$LANE/home" LANG=C.UTF-8 /usr/bin/setpriv --no-new-privs /usr/bin/timeout 90s /usr/bin/python3 -I "$LANE/probe.py" probe "$LANE/opa") > out/probe.json
+          python3 -I tools/install/native_catalogue.py seal out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-opa-${{ matrix.copy }}-${{ github.run_attempt }}
+          path: out
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: native-failed-opa-${{ matrix.copy }}-${{ github.run_attempt }}
+          path: out
+          retention-days: 30
+          if-no-files-found: warn
+  receipt:
+    needs: [controls, stage]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify paired native archives without execution
+        id: verify
+        if: needs.stage.result == 'success'
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/native"
+          cd "$RUNNER_TEMP/native"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > artifacts.json
+          python3 -I - <<'PY' > ids
+          import json, os
+          names = {f"native-opa-{c}-{os.environ['GITHUB_RUN_ATTEMPT']}" for c in ("first", "repeat")}
+          rows = [a for a in json.load(open("artifacts.json"))["artifacts"] if a["name"] in names and not a["expired"]]
+          assert len(rows) == 2 and {a["name"] for a in rows} == names
+          for a in rows:
+              assert type(a["id"]) is int and a["id"] > 0 and 0 < a["size_in_bytes"] <= 80*1024*1024
+              print(a["id"])
+          PY
+          while IFS= read -r id; do
+            (ulimit -f 81920; timeout 90s gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$id.zip")
+          done < ids
+          python3 -I "$GITHUB_WORKSPACE/tools/install/native_catalogue.py" verify . > verified.json
+      - name: Retain binary evidence in verified unpublished draft
+        id: archive
+        if: steps.verify.outcome == 'success'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/native"
+          tag="native-opa-stage-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gh release create "$tag" ./*.zip verified.json artifacts.json --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "OPA native staged evidence $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" --notes "Not live. No activation. Existing independent release gate remains in force."
+          rid="$(gh release view "$tag" --json databaseId,isDraft --jq 'select(.isDraft == true) | .databaseId')"
+          test -n "$rid"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$rid" > release.json
+          python3 -I - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          d=json.load(open("release.json"))
+          assert d["draft"] is True and d["target_commitish"] == os.environ["GITHUB_SHA"]
+          files=list(Path(".").glob("*.zip"))+[Path("verified.json"),Path("artifacts.json")]
+          a={x["name"]:x for x in d["assets"]}
+          assert len(d["assets"]) == len(files) and set(a) == {p.name for p in files}
+          for p in files:
+              with p.open("rb") as f: h=hashlib.file_digest(f,"sha256").hexdigest()
+              assert a[p.name]["digest"] == "sha256:"+h and a[p.name]["size"]==p.stat().st_size
+          PY
+      - name: Record status in existing queue
+        if: always()
+        env:
+          STAGE: ${{ needs.stage.result }}
+          VERIFY: ${{ steps.verify.outcome }}
+          ARCHIVE: ${{ steps.archive.outcome }}
+        run: |
+          set -euo pipefail
+          status=BLOCKED
+          if [ "$STAGE/$VERIFY/$ARCHIVE" = success/success/success ]; then status=STAGED_SMOKE_PASS_NOT_LIVE; fi
+          printf 'Native OPA 1.23.3: %s\nRun: %s/%s/actions/runs/%s\nCommit: %s\nStage: %s; verify: %s; archive: %s. No activation.\n' "$status" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA" "$STAGE" "$VERIFY" "$ARCHIVE" > "$RUNNER_TEMP/receipt.md"
+          if [ -f "$RUNNER_TEMP/native/release.json" ]; then jq -r '.html_url' "$RUNNER_TEMP/native/release.json" >> "$RUNNER_TEMP/receipt.md"; fi
+          cat "$RUNNER_TEMP/receipt.md" >> "$GITHUB_STEP_SUMMARY"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/7/comments" -f body="$(cat "$RUNNER_TEMP/receipt.md")"
+          test "$status" = STAGED_SMOKE_PASS_NOT_LIVE

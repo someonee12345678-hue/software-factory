@@ -52,3 +52,17 @@ Do not bypass incident #6 or auto-merge prerequisites.
 UNDO: revert only this protected automation proposal; old manual staging and all
 earlier saved receipts remain unchanged. If a candidate is blocked, keep its entry
 and the failure artifact/issue comment. Do not activate or delete the live system.
+
+## Reviewed larger wheel manifests and fixed native pilot
+Checked-in, reviewed wheel admissions support up to 64 pins. Owner-comment
+admissions remain capped at 32. Existing size, batch, audit and offline limits
+are unchanged. Larger manifests are not automatically admitted from comments.
+The OPA 1.23.3 Linux amd64 static pilot is a separate fixed worker of queue #7,
+triggered only by addition of its exact reviewed manifest on main. PRs run
+unit controls only. Two independent runs check the official binary and checksum
+asset hashes, scan known Go vulnerabilities with pinned govulncheck, then run
+offline non-root policy controls. A separate job verifies the archives and
+unpublished release bytes. This is not an Android install, a general native
+installer, or a full security assessment (Go binary scanning cannot cover
+every possible weakness). Other native candidates require separate reviewed
+pins. No live program is launched, no server runs, no vulnerability waived.
