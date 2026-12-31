@@ -2,8 +2,21 @@
 
 A small, standalone factory program: every job gets a plan, works in a sandbox, passes proof gates, and only then becomes a packaged artifact. Failing jobs repair themselves through capped, fingerprint-aware retries. The pipeline never waits on a human by default.
 
+**What the factory has: [catalogue/SHELF.md](catalogue/SHELF.md)**
+
+## Where things are
+| Folder | What it does |
+|---|---|
+| `server/` | Starts the factory (`python -m factory.server`) |
+| `core/` | The queue, the steps, the gates, publishing. The only copy |
+| `lanes/` | Ways in and out: folder, phone, GitHub |
+| `adapters/` | Connections to other services |
+| `catalogue/` | Which tools were let in, and the shelf list |
+| `tools/install/` | The installer. Protected |
+| `quality/`, `tests/` | Checks |
+
 ## Setup and run (offline mock mode is the DEFAULT)
-    pip install -r requirements.txt
+    pip install pytest
     pytest
     python -m factory.demo
     python -m factory.server        # or: factory-start
@@ -23,13 +36,13 @@ Edit config.json: chatbot.adapter = "chat_completions" with base_url/model/api_k
 Drop JSON job files into data/inbox/. Debounced, deduplicated by content hash, malformed files quarantined.
 
 ## Where the rules are enforced in code
-- Publish rule: factory/publish.py (PublishRefused)
-- Policy gates: factory/gates.py (auto-approve/escalate, rollback armed)
+- Publish rule: factory/core/publish.py (PublishRefused)
+- Policy gates: factory/core/gates.py (auto-approve/escalate, rollback armed)
 - Fingerprints: factory/adapters/storage.py (consulted before retry)
-- Best-of-N: factory/best_of_n.py (cap 4, first green wins)
-- GitHub lane: factory/github_lane.py (labeled issues in, draft PRs out)
-- Self-audit: factory/self_audit.py (recurring failures -> improvement jobs)
-- Phone lane: factory/adapters/phone_bridge.py (pinned routing, one job per bot)
+- Best-of-N: factory/core/best_of_n.py (cap 4, first green wins)
+- GitHub lane: factory/lanes/github_lane.py (labeled issues in, draft PRs out)
+- Self-audit: factory/core/self_audit.py (recurring failures -> improvement jobs)
+- Phone lane: factory/lanes/phone_bridge.py (pinned routing, one job per bot)
 
 ## Trust boundaries
 Phone: worker lane only, no Docker on unrooted Android, filesystem exchange with the live bridge only. Sandbox: mock mode never executes generated code on the host; host exec is opt-in and resource-limited.
