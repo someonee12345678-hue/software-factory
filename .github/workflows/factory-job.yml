@@ -1,0 +1,98 @@
+# One approved issue in, one draft out. Issue text never touches a shell command.
+name: Factory job
+on:
+  issues:
+    types: [labeled]
+permissions: {}
+# One job at a time; others wait in line. Other labels get their own group, so they can't get in the way.
+concurrency:
+  group: factory-job-${{ github.event.label.name == 'factory-job' && 'line' || github.run_id }}
+  cancel-in-progress: false
+  queue: max
+jobs:
+  intake:
+    if: github.event.label.name == 'factory-job' && !github.event.issue.pull_request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: read
+    outputs:
+      proceed: ${{ steps.claim.outputs.proceed }}
+      message: ${{ steps.claim.outputs.message }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {path: factory}
+      - name: Who asked, STOP, seen before
+        id: claim
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOWED_USERS: ${{ vars.FACTORY_ALLOWED_USERS }}
+          FACTORY_DAILY_USD: ${{ vars.FACTORY_DAILY_USD }}
+        run: python3 -m factory.lanes.github_job claim factory snapshot.json
+      - if: steps.claim.outputs.proceed == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: snapshot, path: snapshot.json, retention-days: 1, if-no-files-found: error}
+
+  build:
+    needs: intake
+    if: needs.intake.outputs.proceed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions: {}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {path: factory, persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: snapshot}
+      - name: Ask the AI, test behind the lock
+        env:
+          FACTORY_LLM_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FACTORY_DAILY_USD: ${{ vars.FACTORY_DAILY_USD }}
+        run: python3 -m factory.factory_job --input snapshot.json --config factory/config.github.json --output-dir build_out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: build, path: build_out, retention-days: 7, if-no-files-found: error}
+
+  look:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {path: factory, persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: build, path: build_out}
+      - name: Open the page at phone size, without internet
+        if: hashFiles('build_out/files/*.html', 'build_out/files/*.htm') != ''
+        run: bash factory/quality/look.sh build_out/files look_out
+      - if: hashFiles('look_out/browser_check.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: look, path: look_out, retention-days: 7}
+
+  hand-back:
+    needs: [intake, build, look]
+    if: always() && (needs.intake.outputs.proceed == 'true' || needs.intake.outputs.message != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {path: factory}
+      - if: needs.build.result == 'success'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: build, path: build_out}
+      - if: needs.build.result == 'success'
+        continue-on-error: true # no page means no pictures
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: look, path: look_out}
+      - name: Draft, record, answer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          MESSAGE: ${{ needs.intake.outputs.message }}
+        run: python3 -m factory.lanes.github_job publish factory build_out look_out

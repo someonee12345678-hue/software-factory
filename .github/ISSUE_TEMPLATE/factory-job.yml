@@ -1,0 +1,38 @@
+name: Factory Job
+description: Request the Software Factory to build and test something.
+title: "[Factory] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This is public. No private, family or legal information.**
+
+  - type: textarea
+    id: what_to_build
+    attributes:
+      label: What to build
+      description: Describe clearly what you want the Factory to make.
+      placeholder: "Example: a tip calculator web page that works on a phone."
+    validations:
+      required: true
+
+  - type: textarea
+    id: done_when
+    attributes:
+      label: What "done" looks like
+      description: List the checks that must pass before this counts as done.
+      placeholder: |
+        - Enters bill amount and tip percent
+        - Shows tip amount and total
+        - Works at phone width (390px)
+    validations:
+      required: true
+
+  - type: input
+    id: tools
+    attributes:
+      label: Which tools it needs
+      description: "Leave blank. Only \"browser\" is connected so far, and web pages get it by themselves."
+      placeholder: browser
+    validations:
+      required: false

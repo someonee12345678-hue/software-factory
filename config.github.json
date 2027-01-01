@@ -1,0 +1,17 @@
+{
+  "chatbot": {
+    "adapter": "chat_completions",
+    "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "api_key_env": "FACTORY_LLM_KEY",
+    "models": ["gemini-3.5-flash-lite", "gemini-3.8-flash"],
+    "max_output_tokens": 16000,
+    "prices_checked": "2027-01-01, https://aistudio.google.com/docs/pricing",
+    "prices": {
+      "gemini-3.5-flash-lite": {"input_per_1m": 0.30, "output_per_1m": 2.50},
+      "gemini-3.8-flash": {"input_per_1m": 1.50, "output_per_1m": 7.50}
+    }
+  },
+  "sandbox": {"allow_host_exec": true, "max_seconds": 30, "max_memory_mb": 512},
+  "pipeline": {"max_retries": 3, "max_seconds": 900, "max_diff_lines": 400, "best_of_n": 1},
+  "gates": {"auto_approve": true, "protected_paths": ["infra/", ".github/", "secrets/"], "high_risk_paths": ["infra/", "security/"]}
+}

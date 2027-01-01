@@ -136,14 +136,22 @@ class Sandbox:
         if libc is not None:
             libc.prctl(4, 0, 0, 0, 0)  # code under the same user can't read our keys through /proc
         mark = secrets.token_hex(16)
+        env = self._clean_env(workdir, mark)
+        wait = self._seconds
+        if self._command_prefix:
+            # The lock runs as another user: it stops the run itself, and needs the settings handed over.
+            os.chmod(workdir, 0o777)
+            lock = [part.replace("{seconds}", str(self._seconds)) for part in self._command_prefix]
+            cmd = lock + ["env", "-i"] + ["%s=%s" % item for item in env.items()] + cmd
+            wait += 5
         # Files, not pipes: a leftover program can't keep us waiting, and size is limited.
         with tempfile.TemporaryFile() as given, tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
             given.write(stdin_text.encode("utf-8"))
             given.seek(0)
             proc = subprocess.Popen(
-                self._command_prefix + cmd,
+                cmd,
                 cwd=workdir,
-                env=self._clean_env(workdir, mark),
+                env=env,
                 stdin=given,
                 stdout=out,
                 stderr=err,
@@ -152,7 +160,7 @@ class Sandbox:
             )
             timed_out = False
             try:
-                proc.wait(timeout=self._seconds)
+                proc.wait(timeout=wait)
             except subprocess.TimeoutExpired:
                 timed_out = True
             finally:
@@ -161,8 +169,11 @@ class Sandbox:
                 except OSError:
                     pass
                 self._stop_leftovers(mark)
-                proc.wait()
-            if timed_out:
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+            if timed_out or (self._command_prefix and proc.returncode in (137, -9)):
                 return -1, "", "sandbox timeout", True
             texts = []
             for stream in (out, err):
