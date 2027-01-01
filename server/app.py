@@ -68,6 +68,7 @@ class FactoryApp:
                 repo,
                 self.ledger,
                 github.get("label", "factory-job"),
+                allowed_authors=github.get("allowed_authors"),
             )
         else:
             self.github_lane = None
