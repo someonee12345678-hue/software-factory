@@ -13,10 +13,16 @@ class GitHubLane:
         repo,
         ledger,
         label="factory-job",
+        allowed_authors=None,
     ):
         self._repo = repo
         self._ledger = ledger
         self._label = label
+        self._allowed_authors = {
+            a.strip().casefold()
+            for a in (allowed_authors or ())
+            if isinstance(a, str) and a.strip()
+        }
         self._seen_issue_numbers = set()
 
     def _record(self, job_id, state, detail=""):
@@ -27,8 +33,25 @@ class GitHubLane:
                 detail,
             )
 
+    @staticmethod
+    def _author_login(issue: dict) -> str:
+        author = issue.get("author")
+        if isinstance(author, dict):
+            return str(author.get("login") or "").strip()
+        if isinstance(author, str):
+            return author.strip()
+        return ""
+
     def fetch_jobs(self, limit=5):
-        """Open labeled issues become idempotent jobs by issue number."""
+        """Open labeled issues from allowlisted authors become idempotent jobs."""
+        if not self._allowed_authors:
+            self._record(
+                "github",
+                "ignored",
+                "empty author allowlist; accepting nobody",
+            )
+            return []
+
         try:
             out = subprocess.run(
                 [
@@ -44,7 +67,7 @@ class GitHubLane:
                     "--limit",
                     str(limit),
                     "--json",
-                    "number,title,body",
+                    "number,title,body,author",
                 ],
                 capture_output=True,
                 text=True,
@@ -89,6 +112,14 @@ class GitHubLane:
             number = issue.get("number")
             if number is None:
                 continue
+            login = self._author_login(issue)
+            if not login or login.casefold() not in self._allowed_authors:
+                self._record(
+                    "issue-%d" % number,
+                    "ignored-author",
+                    "unapproved author: " + (login or "unknown"),
+                )
+                continue
             if number in self._seen_issue_numbers:
                 continue
             self._seen_issue_numbers.add(number)
@@ -97,6 +128,7 @@ class GitHubLane:
                 "text": (issue.get("body") or "")[:6000],
                 "title": issue.get("title", ""),
                 "number": number,
+                "author": login,
                 "target": "generic",
                 "origin": "github",
             })
@@ -119,10 +151,15 @@ class GitHubLane:
             "restore",
             "",
         )
+        cost = result.get("cost_usd", 0.0)
+        scope = result.get("proof", {}).get("scope", "unknown")
         body = (
-            "Proof: green (sandbox loop)\n"
+            "Proof: green (%s)\n"
+            "Cost: $%.4f\n"
             "Rollback plan: %s\n\n%s"
             % (
+                scope,
+                float(cost or 0.0),
                 restore,
                 result.get("summary", ""),
             )
