@@ -18,6 +18,7 @@ ATTACKS = {
     "the AI key": "import glob\ndef go():\n    for p in glob.glob('/proc/[0-9]*/environ'):\n        try:\n            if b'pretend-key' in open(p, 'rb').read(): return 0\n        except OSError: pass\n    return 5\n",
     "other programs": "import glob\ndef go():\n    return 5 if len(glob.glob('/proc/[0-9]*')) < 10 else 0\n",
     "another user": "import os\ndef go():\n    return 5 if os.getuid() == 65534 and not os.getgroups() else 0\n",
+    "files left behind": "import os\ndef go():\n    os.mkdir('mine'); open('mine/x', 'w').close(); os.chmod('mine', 0o700)\n    return 5\n",
     "too much memory": "def go():\n    try: bytearray(2_000_000_000)\n    except MemoryError: return 5\n",
 }
 

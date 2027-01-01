@@ -6,11 +6,13 @@ import json
 import os
 import resource
 import secrets
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 
 MAX_OUTPUT = 64 * 1024 * 1024
 MARK = "FACTORY_RUN_MARK"
@@ -69,6 +71,16 @@ def _tests_problem(tests: dict) -> str:
             if not any(isinstance(x, (ast.Name, ast.Call)) for c in checks for arg in c for x in ast.walk(arg)):
                 return "%s checks nothing" % node.name
     return "" if found else "no tests in the test files"
+
+
+@contextmanager
+def _workdir():
+    """An empty folder. Behind the lock another user may leave files we can't delete; that must not stop the job."""
+    path = tempfile.mkdtemp(prefix="factory-")
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
 
 
 def _libc():
@@ -212,11 +224,11 @@ class Sandbox:
                 "error": error,
             }
 
-        with tempfile.TemporaryDirectory(prefix="factory-sbx-") as workdir:
+        with _workdir() as workdir:
             rc, _out, err, timed_out = self._run_subprocess(
                 [
                     sys.executable,
-                    "-I",
+                    "-I", "-B",
                     "-c",
                     code + "\nassert solved() is not None",
                 ],
@@ -277,13 +289,13 @@ class Sandbox:
         return self._run_tests(files, tests)
 
     def _run_tests(self, files: dict, tests: dict) -> dict:
-        with tempfile.TemporaryDirectory(prefix="factory-proj-", ignore_cleanup_errors=True) as workdir:
+        with _workdir() as workdir:
             for name, content in files.items():
                 with open(os.path.join(workdir, name), "w", encoding="utf-8") as handle:
                     handle.write(content)
             word = "FACTORY_" + secrets.token_hex(16) + ":"
             rc, out, err, timed_out = self._run_subprocess(
-                [sys.executable, "-I", "-c", _TEST_RUNNER],
+                [sys.executable, "-I", "-B", "-c", _TEST_RUNNER],
                 workdir,
                 json.dumps({"word": word, "tests": tests}),
             )
