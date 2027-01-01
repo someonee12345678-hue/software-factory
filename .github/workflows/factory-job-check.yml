@@ -1,0 +1,25 @@
+# Tries the job path on a real GitHub machine with a pretend AI. No key, no cost, no write access.
+name: Factory job check
+on:
+  pull_request:
+    paths: ['.github/workflows/factory-job*.yml', 'factory_job.py', 'adapters/**', 'core/**', 'lanes/github_job.py', 'quality/**', 'config.github.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  try-it:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {path: factory, persist-credentials: false}
+      - name: Attack the lock, then build a tip calculator
+        env: {FACTORY_LLM_KEY: pretend-key-for-the-attack}
+        run: python3 -m factory.quality.job_check build_out
+      - name: Look at it at phone size
+        run: |
+          bash factory/quality/look.sh build_out/files look_out
+          python3 -c "import json; r=json.load(open('look_out/browser_check.json')); assert r['ok'] and r['buttons_clicked'], r"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: try-it, path: "*_out", retention-days: 7}

@@ -6,11 +6,13 @@ import json
 import os
 import resource
 import secrets
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 
 MAX_OUTPUT = 64 * 1024 * 1024
 MARK = "FACTORY_RUN_MARK"
@@ -69,6 +71,16 @@ def _tests_problem(tests: dict) -> str:
             if not any(isinstance(x, (ast.Name, ast.Call)) for c in checks for arg in c for x in ast.walk(arg)):
                 return "%s checks nothing" % node.name
     return "" if found else "no tests in the test files"
+
+
+@contextmanager
+def _workdir():
+    """An empty folder. Behind the lock another user may leave files we can't delete; that must not stop the job."""
+    path = tempfile.mkdtemp(prefix="factory-")
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
 
 
 def _libc():
@@ -136,14 +148,25 @@ class Sandbox:
         if libc is not None:
             libc.prctl(4, 0, 0, 0, 0)  # code under the same user can't read our keys through /proc
         mark = secrets.token_hex(16)
+        env = self._clean_env(workdir, mark)
+        wait = self._seconds
+        if self._command_prefix:
+            # The lock runs as another user: it stops the run itself, and needs the settings handed over.
+            os.chmod(workdir, 0o777)
+            lock = [part.replace("{seconds}", str(self._seconds)) for part in self._command_prefix]
+            # sudo puts the limits back to normal, so they are set again inside the lock.
+            lock += ["prlimit", "--as=%d" % (self._memory_mb * 1024 * 1024), "--cpu=%d" % self._seconds,
+                     "--fsize=%d" % MAX_OUTPUT, "--nproc=64", "--core=0"]
+            cmd = lock + ["env", "-i"] + ["%s=%s" % item for item in env.items()] + cmd
+            wait += 5
         # Files, not pipes: a leftover program can't keep us waiting, and size is limited.
         with tempfile.TemporaryFile() as given, tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
             given.write(stdin_text.encode("utf-8"))
             given.seek(0)
             proc = subprocess.Popen(
-                self._command_prefix + cmd,
+                cmd,
                 cwd=workdir,
-                env=self._clean_env(workdir, mark),
+                env=env,
                 stdin=given,
                 stdout=out,
                 stderr=err,
@@ -152,7 +175,7 @@ class Sandbox:
             )
             timed_out = False
             try:
-                proc.wait(timeout=self._seconds)
+                proc.wait(timeout=wait)
             except subprocess.TimeoutExpired:
                 timed_out = True
             finally:
@@ -161,8 +184,11 @@ class Sandbox:
                 except OSError:
                     pass
                 self._stop_leftovers(mark)
-                proc.wait()
-            if timed_out:
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+            if timed_out or (self._command_prefix and proc.returncode in (137, -9)):
                 return -1, "", "sandbox timeout", True
             texts = []
             for stream in (out, err):
@@ -201,11 +227,11 @@ class Sandbox:
                 "error": error,
             }
 
-        with tempfile.TemporaryDirectory(prefix="factory-sbx-") as workdir:
+        with _workdir() as workdir:
             rc, _out, err, timed_out = self._run_subprocess(
                 [
                     sys.executable,
-                    "-I",
+                    "-I", "-B",
                     "-c",
                     code + "\nassert solved() is not None",
                 ],
@@ -266,13 +292,13 @@ class Sandbox:
         return self._run_tests(files, tests)
 
     def _run_tests(self, files: dict, tests: dict) -> dict:
-        with tempfile.TemporaryDirectory(prefix="factory-proj-", ignore_cleanup_errors=True) as workdir:
+        with _workdir() as workdir:
             for name, content in files.items():
                 with open(os.path.join(workdir, name), "w", encoding="utf-8") as handle:
                     handle.write(content)
             word = "FACTORY_" + secrets.token_hex(16) + ":"
             rc, out, err, timed_out = self._run_subprocess(
-                [sys.executable, "-I", "-c", _TEST_RUNNER],
+                [sys.executable, "-I", "-B", "-c", _TEST_RUNNER],
                 workdir,
                 json.dumps({"word": word, "tests": tests}),
             )
