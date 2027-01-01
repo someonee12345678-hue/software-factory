@@ -154,6 +154,9 @@ class Sandbox:
             # The lock runs as another user: it stops the run itself, and needs the settings handed over.
             os.chmod(workdir, 0o777)
             lock = [part.replace("{seconds}", str(self._seconds)) for part in self._command_prefix]
+            # sudo puts the limits back to normal, so they are set again inside the lock.
+            lock += ["prlimit", "--as=%d" % (self._memory_mb * 1024 * 1024), "--cpu=%d" % self._seconds,
+                     "--fsize=%d" % MAX_OUTPUT, "--nproc=64", "--core=0"]
             cmd = lock + ["env", "-i"] + ["%s=%s" % item for item in env.items()] + cmd
             wait += 5
         # Files, not pipes: a leftover program can't keep us waiting, and size is limited.
